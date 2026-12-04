@@ -62,8 +62,10 @@ export function App() {
                   title="Klik untuk keluar"
                 >
                   <span className="user-pill-dot" aria-hidden="true" />
-                  <span>{user.nickname}</span>
-                  <span style={{ color: 'var(--muted)', fontSize: '0.72rem' }}>Keluar</span>
+                  <span className="user-pill-name">{user.nickname}</span>
+                  <span style={{ color: 'var(--muted)', fontSize: '0.72rem', flexShrink: 0 }}>
+                    Keluar
+                  </span>
                 </button>
               </>
             ) : (

@@ -71,12 +71,16 @@ export function LeaderboardPage() {
           <div className="stat-grid">
             <div className="stat-tile">
               <div className="stat-label">Pemanjat Aktif</div>
-              <div className="stat-val">{board?.score.length ?? 0}</div>
+              <div className="stat-val">{loading && !board ? '…' : (board?.score.length ?? 0)}</div>
             </div>
             <div className="stat-tile">
               <div className="stat-label">Skor Tertinggi</div>
               <div className="stat-val" style={{ color: 'var(--primary)' }}>
-                {board?.score[0] ? `${board.score[0].score} pts` : '0 pts'}
+                {loading && !board
+                  ? '…'
+                  : board?.score[0]
+                    ? `${board.score[0].score} pts`
+                    : '0 pts'}
               </div>
             </div>
           </div>
@@ -125,7 +129,7 @@ export function LeaderboardPage() {
                     style={{ justifyContent: 'space-between' }}
                   >
                     <div className="row" style={{ gap: 10 }}>
-                      <span className={`rank-num ${idx === 0 ? 'top' : ''}`}>{idx + 1}</span>
+                      <span className={`rank-num ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
                       <div className="stack" style={{ gap: 2 }}>
                         <strong>{row.nickname}</strong>
                         <span className="muted" style={{ fontSize: '0.78rem' }}>
@@ -150,7 +154,7 @@ export function LeaderboardPage() {
                     style={{ justifyContent: 'space-between' }}
                   >
                     <div className="row" style={{ gap: 10 }}>
-                      <span className={`rank-num ${idx === 0 ? 'top' : ''}`}>{idx + 1}</span>
+                      <span className={`rank-num ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
                       <strong>{row.nickname}</strong>
                     </div>
                     <div className="tag-pill tag-fa-done">{row.fa_count} FA</div>
@@ -165,7 +169,7 @@ export function LeaderboardPage() {
                     style={{ justifyContent: 'space-between' }}
                   >
                     <div className="row" style={{ gap: 10 }}>
-                      <span className={`rank-num ${idx === 0 ? 'top' : ''}`}>{idx + 1}</span>
+                      <span className={`rank-num ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
                       <strong>{row.nickname}</strong>
                     </div>
                     <div
@@ -185,7 +189,7 @@ export function LeaderboardPage() {
                     style={{ justifyContent: 'space-between' }}
                   >
                     <div className="row" style={{ gap: 10 }}>
-                      <span className={`rank-num ${idx === 0 ? 'top' : ''}`}>{idx + 1}</span>
+                      <span className={`rank-num ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
                       <div className="stack" style={{ gap: 2 }}>
                         <strong>{row.nickname}</strong>
                         <span className="muted" style={{ fontSize: '0.78rem' }}>

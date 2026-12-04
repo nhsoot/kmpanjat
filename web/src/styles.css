@@ -34,6 +34,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  scroll-padding-bottom: 84px;
+}
+
 html,
 body {
   margin: 0;
@@ -129,7 +133,8 @@ textarea {
 
 .user-pill {
   height: 34px;
-  padding: 0 12px;
+  max-width: 175px;
+  padding: 0 10px;
   border-radius: var(--radius-btn);
   border: 1px solid var(--border-divider);
   background: var(--surface-input);
@@ -140,6 +145,13 @@ textarea {
   align-items: center;
   gap: 6px;
   cursor: pointer;
+  flex-shrink: 0;
+}
+
+.user-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .user-pill-dot {
@@ -147,6 +159,7 @@ textarea {
   height: 7px;
   border-radius: 50%;
   background: var(--primary);
+  flex-shrink: 0;
 }
 
 .app-main {
@@ -553,20 +566,21 @@ textarea {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 5px 8px;
+  gap: 6px;
+  padding: 4px 7px;
   border-radius: var(--radius-btn);
   background: rgba(3, 5, 3, 0.82);
   backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 600;
   color: var(--text);
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .wall-zoom-bar {
   margin-left: auto;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 2px;

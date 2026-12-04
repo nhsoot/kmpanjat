@@ -207,8 +207,8 @@ export function ProblemCreatePage({
       )}
 
       <div className="sticky-brush-bar">
-        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-          <div className="row" style={{ gap: 6 }}>
+        <div className="row" style={{ justifyContent: 'space-between', gap: 6 }}>
+          <div className="row" style={{ gap: 6, minWidth: 0 }}>
             <button
               type="button"
               className={`chip ${mode === 'normal' ? 'active' : ''}`}
@@ -221,47 +221,10 @@ export function ProblemCreatePage({
               className={`chip ${mode === 'addon' ? 'active' : ''}`}
               onClick={() => handleModeSwitch('addon')}
             >
-              Add-On Berurut
+              Add-On
             </button>
           </div>
-          <span className="muted" style={{ fontSize: '0.75rem' }}>
-            {draftHolds.length} hold • S:{startCount} • T:{topCount}
-          </span>
-        </div>
-
-        <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 6 }}>
-          <div className="row-wrap" style={{ gap: 6 }}>
-            {ROLE_OPTIONS.map((opt) => (
-              <button
-                key={opt.role}
-                type="button"
-                className={`chip ${brushRole === opt.role ? 'active' : ''}`}
-                style={
-                  brushRole === opt.role
-                    ? { background: opt.color, borderColor: opt.color, color: '#030503' }
-                    : { borderColor: opt.color, color: 'var(--text)' }
-                }
-                onClick={() => setBrushRole(opt.role)}
-              >
-                <span
-                  className="grade-dot"
-                  style={{ background: brushRole === opt.role ? '#030503' : opt.color }}
-                />
-                {opt.label}
-              </button>
-            ))}
-            {mode === 'normal' && (
-              <button
-                type="button"
-                className={`chip ${brushRole === 'erase' ? 'active' : ''}`}
-                onClick={() => setBrushRole('erase')}
-              >
-                Hapus
-              </button>
-            )}
-          </div>
-
-          <div className="row" style={{ gap: 6 }}>
+          <div className="row" style={{ gap: 6, flexShrink: 0 }}>
             <button
               type="button"
               className="btn btn-sm"
@@ -280,9 +243,48 @@ export function ProblemCreatePage({
             </button>
           </div>
         </div>
+
+        <div className="filter-strip">
+          {ROLE_OPTIONS.map((opt) => (
+            <button
+              key={opt.role}
+              type="button"
+              className={`chip ${brushRole === opt.role ? 'active' : ''}`}
+              style={
+                brushRole === opt.role
+                  ? { background: opt.color, borderColor: opt.color, color: '#030503' }
+                  : { borderColor: opt.color, color: 'var(--text)' }
+              }
+              onClick={() => setBrushRole(opt.role)}
+            >
+              <span
+                className="grade-dot"
+                style={{ background: brushRole === opt.role ? '#030503' : opt.color }}
+              />
+              {opt.label}
+            </button>
+          ))}
+          {mode === 'normal' && (
+            <button
+              type="button"
+              className={`chip ${brushRole === 'erase' ? 'active' : ''}`}
+              onClick={() => setBrushRole('erase')}
+            >
+              Hapus
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="card stack" style={{ padding: 8 }}>
+      <div className="card stack" style={{ padding: 8, gap: 6 }}>
+        <div className="row" style={{ justifyContent: 'space-between', paddingInline: 2 }}>
+          <span className="muted" style={{ fontSize: '0.76rem' }}>
+            {mode === 'addon' ? 'Tap berurut (Add-On)' : 'Tap hold di foto wall'}
+          </span>
+          <span className="muted" style={{ fontSize: '0.76rem' }}>
+            Dipilih: {draftHolds.length} hold • S:{startCount} • T:{topCount}
+          </span>
+        </div>
         <WallCanvas
           imageUrl={activeSnapshot.image_url}
           width={activeSnapshot.width}
@@ -293,7 +295,7 @@ export function ProblemCreatePage({
         />
       </div>
 
-      <div className="card stack">
+      <div className="card stack" style={{ marginBottom: 8 }}>
         <label className="stack" style={{ gap: 4 }}>
           <span className="muted">Nama Jalur</span>
           <input

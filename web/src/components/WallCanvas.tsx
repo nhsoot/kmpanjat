@@ -173,7 +173,7 @@ export function WallCanvas({
         suppressNextClickRef.current = true;
       }
 
-      if (transform.scale > 1.01 && gestureRef.current.lastSingle) {
+      if (isZoomed && gestureRef.current.lastSingle) {
         const dx = e.clientX - gestureRef.current.lastSingle.x;
         const dy = e.clientY - gestureRef.current.lastSingle.y;
         setTransform((prev) =>

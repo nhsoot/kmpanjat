@@ -308,7 +308,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
               </button>
               <button
                 type="button"
-                className="btn btn-flash"
+                className={`btn ${canFlash ? 'btn-flash' : ''}`}
                 style={{ flex: 1 }}
                 disabled={submitting || !canFlash}
                 onClick={() => void submitAttempt('flash')}

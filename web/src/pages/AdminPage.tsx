@@ -272,18 +272,31 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     }
   }
 
+  const activeHoldCount = snapshotHolds.filter((h) => h.status === 'active').length;
+  const removedHoldCount = snapshotHolds.filter((h) => h.status === 'removed').length;
+  const gradesCount = wallData?.grades.length ?? 0;
+  const snapshotLabel = activeSnapshot ? `v${activeSnapshot.version}` : '—';
+
   return (
     <div className="stack">
       <div className="stat-grid">
         <div className="stat-tile">
-          <div className="stat-label">Snapshot Aktif</div>
-          <div className="stat-val">{activeSnapshot ? `v${activeSnapshot.version}` : '—'}</div>
-        </div>
-        <div className="stat-tile">
           <div className="stat-label">Hold Aktif</div>
           <div className="stat-val" style={{ color: 'var(--primary)' }}>
-            {snapshotHolds.filter((h) => h.status === 'active').length}
+            {activeHoldCount}
           </div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-label">Hold Dilepas</div>
+          <div className="stat-val">{removedHoldCount}</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-label">Snapshot</div>
+          <div className="stat-val">{snapshotLabel}</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-label">Jumlah Grade</div>
+          <div className="stat-val">{gradesCount}</div>
         </div>
       </div>
 
@@ -295,7 +308,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
           className={`admin-tab-btn ${adminTab === 'holds' ? 'active' : ''}`}
           onClick={() => setAdminTab('holds')}
         >
-          Kalibrasi
+          Hold
         </button>
         <button
           type="button"
@@ -304,7 +317,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
           className={`admin-tab-btn ${adminTab === 'wall' ? 'active' : ''}`}
           onClick={() => setAdminTab('wall')}
         >
-          Foto Wall
+          Foto
         </button>
         <button
           type="button"
