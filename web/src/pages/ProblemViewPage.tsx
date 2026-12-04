@@ -6,7 +6,7 @@ import {
   type CanvasHoldItem,
   type CanvasHoldSelection,
 } from '../components/WallCanvas.tsx';
-import type { AttemptOutcome, AuthUser, ProblemDetail } from '../types.ts';
+import type { AttemptOutcome, AuthUser, ProblemDetail, WallHold } from '../types.ts';
 
 interface ProblemViewPageProps {
   user: AuthUser | null;
@@ -18,6 +18,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   const problemId = Number(id);
 
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
+  const [snapshotHolds, setSnapshotHolds] = useState<WallHold[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,6 +28,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   const [submitting, setSubmitting] = useState(false);
   const [faBanner, setFaBanner] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [flashConflict, setFlashConflict] = useState(false);
 
   const loadProblem = useCallback(async () => {
     if (!Number.isInteger(problemId) || problemId <= 0) {
@@ -37,6 +39,12 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
     try {
       const res = await api.getProblem(problemId);
       setProblem(res.problem);
+      try {
+        const holdsRes = await api.getSnapshotHolds(res.problem.snapshot_id);
+        setSnapshotHolds(holdsRes.holds);
+      } catch {
+        setSnapshotHolds([]);
+      }
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal memuat jalur');
@@ -52,6 +60,15 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
 
   const canvasHolds: CanvasHoldItem[] = useMemo(() => {
     if (!problem) return [];
+    if (snapshotHolds.length > 0) {
+      return snapshotHolds.map((h) => ({
+        id: h.id,
+        x: h.x,
+        y: h.y,
+        radius: h.radius,
+        status: h.status,
+      }));
+    }
     return problem.holds.map((h) => ({
       id: h.hold_id,
       x: h.x,
@@ -59,7 +76,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
       radius: h.radius,
       status: h.status,
     }));
-  }, [problem]);
+  }, [problem, snapshotHolds]);
 
   const selectedHolds = useMemo(() => {
     const map = new Map<number, CanvasHoldSelection>();
@@ -80,6 +97,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
     setError(null);
     setFeedback(null);
     setFaBanner(false);
+    setFlashConflict(false);
     try {
       const res = await api.logAttempt(problem.id, {
         outcome,
@@ -89,7 +107,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
       setNote('');
       setFellHoldId(null);
       setPickingFellHold(false);
-      if (res.is_fa) {
+      if (res.claimed_fa || res.is_fa) {
         setFaBanner(true);
       } else {
         setFeedback(
@@ -102,7 +120,14 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
       }
       await loadProblem();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal mencatat percobaan');
+      if (err instanceof ApiError) {
+        setError(err.message);
+        if (err.status === 409) {
+          setFlashConflict(true);
+        }
+      } else {
+        setError('Gagal mencatat percobaan');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -195,6 +220,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
           height={problem.snapshot.height}
           holds={canvasHolds}
           selectedHolds={selectedHolds}
+          dimUnselected={true}
           highlightHoldId={fellHoldId}
           onHoldClick={
             pickingFellHold
@@ -229,7 +255,21 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
         </div>
       )}
       {feedback && <div className="ok-box">{feedback}</div>}
-      {error && <div className="error-box">{error}</div>}
+      {error && (
+        <div className="error-box stack">
+          <span>{error}</span>
+          {flashConflict && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={submitting}
+              onClick={() => void submitAttempt('send')}
+            >
+              Log sebagai Send aja!
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="card stack">
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -294,10 +334,10 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
 
             <input
               className="input"
-              placeholder="Catatan singkat (opsional)..."
+              placeholder="Catatan singkat (maks 200 karakter, opsional)..."
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              maxLength={300}
+              maxLength={200}
             />
           </>
         )}

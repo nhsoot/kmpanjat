@@ -17,9 +17,12 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const [uploading, setUploading] = useState(false);
 
   const [snapshotHolds, setSnapshotHolds] = useState<WallHold[]>([]);
+  const [stagedHolds, setStagedHolds] = useState<Array<{ x: number; y: number; radius: number }>>([]);
+  const [savingStaged, setSavingStaged] = useState(false);
   const [toolMode, setToolMode] = useState<'add' | 'edit'>('add');
   const [defaultRadius, setDefaultRadius] = useState(0.028);
   const [selectedHoldId, setSelectedHoldId] = useState<number | null>(null);
+  const [pendingRadius, setPendingRadius] = useState<number>(0.028);
 
   const [newGradeLabel, setNewGradeLabel] = useState('');
   const [newGradeColor, setNewGradeColor] = useState('#a855f7');
@@ -62,6 +65,14 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     void loadSnapshotHolds();
   }, [loadSnapshotHolds]);
 
+  const selectedHold = snapshotHolds.find((h) => h.id === selectedHoldId) ?? null;
+
+  useEffect(() => {
+    if (selectedHold) {
+      setPendingRadius(selectedHold.radius);
+    }
+  }, [selectedHold?.id, selectedHold?.radius]);
+
   if (!user || user.role !== 'admin') {
     return (
       <div className="card stack">
@@ -97,17 +108,27 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     }
   }
 
-  async function handleCanvasBackgroundClick(coords: { x: number; y: number }) {
+  function handleCanvasBackgroundClick(coords: { x: number; y: number }) {
     if (!activeSnapshot || toolMode !== 'add') return;
     setErrorMsg(null);
+    setStagedHolds((prev) => [...prev, { x: coords.x, y: coords.y, radius: defaultRadius }]);
+  }
+
+  async function handleSaveStagedHolds() {
+    if (!activeSnapshot || stagedHolds.length === 0) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setSavingStaged(true);
     try {
-      const res = await api.addSnapshotHolds(activeSnapshot.id, [
-        { x: coords.x, y: coords.y, radius: defaultRadius },
-      ]);
+      const res = await api.addSnapshotHolds(activeSnapshot.id, stagedHolds);
       setSnapshotHolds((prev) => [...prev, ...res.holds]);
+      setStagedHolds([]);
       await onWallUpdated();
+      setStatusMsg(`${res.holds.length} hold baru tersimpan.`);
     } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal menambah hold');
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal menyimpan hold baru');
+    } finally {
+      setSavingStaged(false);
     }
   }
 
@@ -126,8 +147,6 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       }
     }
   }
-
-  const selectedHold = snapshotHolds.find((h) => h.id === selectedHoldId) ?? null;
 
   async function handleSelectedHoldPatch(patch: { radius?: number; status?: 'active' | 'removed' }) {
     if (!selectedHold) return;
@@ -263,10 +282,43 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               width={activeSnapshot.width}
               height={activeSnapshot.height}
               holds={snapshotHolds}
+              stagedHolds={stagedHolds}
               highlightHoldId={selectedHoldId}
               onBackgroundClick={toolMode === 'add' ? handleCanvasBackgroundClick : undefined}
               onHoldClick={handleHoldClick}
             />
+
+            {stagedHolds.length > 0 && (
+              <div className="warn-box row" style={{ justifyContent: 'space-between' }}>
+                <span>{stagedHolds.length} hold baru siap disimpan</span>
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setStagedHolds((prev) => prev.slice(0, -1))}
+                    disabled={savingStaged}
+                  >
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setStagedHolds([])}
+                    disabled={savingStaged}
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void handleSaveStagedHolds()}
+                    disabled={savingStaged}
+                  >
+                    {savingStaged ? 'Menyimpan...' : 'Simpan Hold Baru'}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {selectedHold && (
               <div className="card stack" style={{ background: '#0b1220' }}>
@@ -289,16 +341,29 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                   </button>
                 </div>
                 <label className="stack" style={{ gap: 4 }}>
-                  <span className="muted">Ukuran Hold Terpilih ({selectedHold.radius.toFixed(3)})</span>
+                  <span className="muted">Ukuran Hold Terpilih ({pendingRadius.toFixed(3)})</span>
                   <input
                     type="range"
                     min={0.012}
                     max={0.08}
                     step={0.002}
-                    value={selectedHold.radius}
-                    onChange={(e) =>
-                      void handleSelectedHoldPatch({ radius: Number(e.target.value) })
-                    }
+                    value={pendingRadius}
+                    onChange={(e) => setPendingRadius(Number(e.target.value))}
+                    onPointerUp={() => {
+                      if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
+                        void handleSelectedHoldPatch({ radius: pendingRadius });
+                      }
+                    }}
+                    onMouseUp={() => {
+                      if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
+                        void handleSelectedHoldPatch({ radius: pendingRadius });
+                      }
+                    }}
+                    onKeyUp={() => {
+                      if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
+                        void handleSelectedHoldPatch({ radius: pendingRadius });
+                      }
+                    }}
                   />
                 </label>
               </div>

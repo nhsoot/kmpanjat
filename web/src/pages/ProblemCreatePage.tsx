@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api.ts';
 import { WallCanvas, type CanvasHoldSelection } from '../components/WallCanvas.tsx';
@@ -21,7 +21,7 @@ const ROLE_OPTIONS: Array<{ role: HoldRole; label: string; color: string }> = [
   { role: 'start', label: 'Start', color: '#22c55e' },
   { role: 'hand', label: 'Hand', color: '#38bdf8' },
   { role: 'foot', label: 'Foot', color: '#facc15' },
-  { role: 'top', label: 'Top', color: '#ec4899' },
+  { role: 'top', label: 'Top', color: '#ef4444' },
 ];
 
 export function ProblemCreatePage({
@@ -46,6 +46,7 @@ export function ProblemCreatePage({
 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const loadedRemixIdRef = useRef<number | null>(null);
 
   const activeSnapshot = wallData?.active_snapshot ?? null;
   const wallHolds = wallData?.holds ?? [];
@@ -61,7 +62,9 @@ export function ProblemCreatePage({
   useEffect(() => {
     const rid = remixIdParam ? Number(remixIdParam) : 0;
     if (!Number.isInteger(rid) || rid <= 0) return;
+    if (wallHolds.length === 0 || loadedRemixIdRef.current === rid) return;
 
+    loadedRemixIdRef.current = rid;
     const activeIds = new Set(wallHolds.map((h) => h.id));
     api
       .getProblem(rid)
@@ -84,6 +87,7 @@ export function ProblemCreatePage({
         setDraftHolds(copied);
       })
       .catch((err) => {
+        loadedRemixIdRef.current = null;
         setError(err instanceof ApiError ? err.message : 'Gagal memuat jalur untuk di-remix');
       });
   }, [remixIdParam, wallHolds]);

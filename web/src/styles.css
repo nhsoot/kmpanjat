@@ -14,7 +14,7 @@
   --start: #22c55e;
   --hand: #38bdf8;
   --foot: #facc15;
-  --top: #ec4899;
+  --top: #ef4444;
 }
 
 * {
@@ -273,7 +273,31 @@ textarea {
   overflow: hidden;
   background: #020617;
   border: 1px solid var(--border);
-  touch-action: pan-x pan-y pinch-zoom;
+  touch-action: none;
+  user-select: none;
+}
+
+.wall-canvas-stage {
+  position: relative;
+  width: 100%;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.wall-canvas-zoom-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.5);
+  background: rgba(15, 23, 42, 0.88);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .wall-canvas-img {
