@@ -156,49 +156,60 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
 
   return (
     <div className="stack">
-      <div className="card stack">
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div className="stack" style={{ gap: 2 }}>
-            <strong style={{ fontSize: '1.15rem' }}>{problem.name}</strong>
-            <span className="muted">
-              Setter: {problem.setter.nickname} • {problem.send_count} send • {problem.try_count}{' '}
-              try
-            </span>
-          </div>
-          <span
-            className="badge"
-            style={{ borderColor: problem.grade.color, color: problem.grade.color }}
-          >
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        <Link to="/w/xwasi" className="btn btn-sm">
+          ← Jalur
+        </Link>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <span className="grade-pill" style={{ color: problem.grade.color }}>
+            <span className="grade-dot" style={{ background: problem.grade.color }} />
             {problem.grade.label}
           </span>
-        </div>
-
-        <div className="row-wrap">
-          <span className="badge">{problem.mode === 'addon' ? 'Add-On Berurut' : 'Normal'}</span>
+          <span className="tag-pill tag-mode">
+            {problem.mode === 'addon' ? 'Add-On Berurut' : 'Normal'}
+          </span>
           {problem.fa_user ? (
-            <span className="badge" style={{ borderColor: '#22c55e', color: '#86efac' }}>
-              FA: {problem.fa_user.nickname}
-            </span>
+            <span className="tag-pill tag-fa-done">FA: {problem.fa_user.nickname}</span>
           ) : (
-            <span className="badge" style={{ borderColor: '#facc15', color: '#fef08a' }}>
-              FA Masih Terbuka
-            </span>
+            <span className="tag-pill tag-fa-open">FA Terbuka</span>
           )}
-          {problem.status === 'archived' && (
-            <span className="badge" style={{ borderColor: '#ef4444', color: '#fecaca' }}>
-              Diarsipkan
-            </span>
-          )}
+          {problem.status === 'archived' && <span className="tag-pill tag-warn">Diarsipkan</span>}
         </div>
+      </div>
 
-        {problem.description && <p style={{ margin: 0 }}>{problem.description}</p>}
+      <div className="stack" style={{ gap: 2, paddingInline: 2 }}>
+        <strong style={{ fontSize: '1.15rem', letterSpacing: '-0.01em' }}>{problem.name}</strong>
+        <span className="muted" style={{ fontSize: '0.8rem' }}>
+          Setter: {problem.setter.nickname} • {problem.send_count} send • {problem.try_count} try
+        </span>
+      </div>
 
-        {problem.parent_problem && (
-          <div className="muted">
-            Remix dari:{' '}
-            <Link to={`/w/xwasi/p/${problem.parent_problem.id}`} style={{ color: 'var(--primary)' }}>
-              {problem.parent_problem.name}
-            </Link>
+      <div className="card stack" style={{ padding: 8 }}>
+        <WallCanvas
+          imageUrl={problem.snapshot.image_url}
+          width={problem.snapshot.width}
+          height={problem.snapshot.height}
+          holds={canvasHolds}
+          selectedHolds={selectedHolds}
+          dimUnselected={true}
+          highlightHoldId={fellHoldId}
+          showLegend={true}
+          onHoldClick={
+            pickingFellHold
+              ? (hid) => {
+                  setFellHoldId((prev) => (prev === hid ? null : hid));
+                }
+              : undefined
+          }
+        />
+
+        {problem.mode === 'addon' && (
+          <div className="row-wrap" style={{ padding: '2px 4px' }}>
+            {problem.holds.map((h) => (
+              <span key={h.hold_id} className="badge">
+                #{h.step_order} ({h.role})
+              </span>
+            ))}
           </div>
         )}
       </div>
@@ -217,41 +228,22 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
         </div>
       )}
 
-      <div className="card stack">
-        <WallCanvas
-          imageUrl={problem.snapshot.image_url}
-          width={problem.snapshot.width}
-          height={problem.snapshot.height}
-          holds={canvasHolds}
-          selectedHolds={selectedHolds}
-          dimUnselected={true}
-          highlightHoldId={fellHoldId}
-          onHoldClick={
-            pickingFellHold
-              ? (hid) => {
-                  setFellHoldId((prev) => (prev === hid ? null : hid));
-                }
-              : undefined
-          }
-        />
-
-        <div className="row-wrap muted" style={{ fontSize: '0.78rem' }}>
-          <span style={{ color: 'var(--start)' }}>● Start</span>
-          <span style={{ color: 'var(--hand)' }}>● Hand</span>
-          <span style={{ color: 'var(--foot)' }}>● Foot</span>
-          <span style={{ color: 'var(--top)' }}>● Top</span>
+      {(problem.description || problem.parent_problem) && (
+        <div className="card stack" style={{ gap: 6 }}>
+          {problem.description && <p style={{ margin: 0 }}>{problem.description}</p>}
+          {problem.parent_problem && (
+            <div className="muted">
+              Remix dari:{' '}
+              <Link
+                to={`/w/xwasi/p/${problem.parent_problem.id}`}
+                style={{ color: 'var(--primary)' }}
+              >
+                {problem.parent_problem.name}
+              </Link>
+            </div>
+          )}
         </div>
-
-        {problem.mode === 'addon' && (
-          <div className="row-wrap">
-            {problem.holds.map((h) => (
-              <span key={h.hold_id} className="badge">
-                #{h.step_order} ({h.role})
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
 
       {faBanner && (
         <div className="ok-box">
@@ -307,7 +299,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
               </button>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-send"
                 style={{ flex: 1 }}
                 disabled={submitting}
                 onClick={() => void submitAttempt('send')}
@@ -316,12 +308,8 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
               </button>
               <button
                 type="button"
-                className="btn"
-                style={{
-                  flex: 1,
-                  borderColor: canFlash ? '#22c55e' : undefined,
-                  color: canFlash ? '#86efac' : undefined,
-                }}
+                className="btn btn-flash"
+                style={{ flex: 1 }}
                 disabled={submitting || !canFlash}
                 onClick={() => void submitAttempt('flash')}
               >
