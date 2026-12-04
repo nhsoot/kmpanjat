@@ -1,0 +1,113 @@
+import { useCallback, useEffect, useState } from 'react';
+import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom';
+import { api } from './api.ts';
+import type { AuthUser, WallDetailResponse } from './types.ts';
+import { AuthModal } from './components/AuthModal.tsx';
+
+export function App() {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [wallData, setWallData] = useState<WallDetailResponse | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+
+  const refreshWall = useCallback(async () => {
+    try {
+      const data = await api.getWall('xwasi');
+      setWallData(data);
+    } catch {
+      // handled in pages
+    }
+  }, []);
+
+  useEffect(() => {
+    api
+      .me()
+      .then((res) => setUser(res.user))
+      .catch(() => setUser(null));
+    void refreshWall();
+  }, [refreshWall]);
+
+  async function handleLogout() {
+    await api.logout().catch(() => {});
+    setUser(null);
+  }
+
+  return (
+    <BrowserRouter>
+      <div className="app-shell">
+        <header className="app-header">
+          <div className="brand">
+            <span className="brand-title">{wallData?.wall.name ?? 'Boulder XWASI'}</span>
+            <span className="brand-sub">
+              {wallData?.active_snapshot
+                ? `Snapshot v${wallData.active_snapshot.version} • ${wallData.holds.length} hold`
+                : 'Belum ada foto wall'}
+            </span>
+          </div>
+
+          <div className="row">
+            {user ? (
+              <>
+                <span className="badge">
+                  {user.nickname}
+                  {user.role === 'admin' ? ' (Admin)' : ''}
+                </span>
+                <button type="button" className="btn btn-sm" onClick={handleLogout}>
+                  Keluar
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setAuthOpen(true)}
+              >
+                Masuk
+              </button>
+            )}
+          </div>
+        </header>
+
+        <main className="app-main">
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <div className="card">Daftar Jalur ({wallData?.wall.name ?? 'XWASI'})</div>
+              }
+            />
+            <Route path="/create" element={<div className="card">Buat Jalur</div>} />
+            <Route path="/problems/:id" element={<div className="card">Detail Jalur</div>} />
+            <Route path="/leaderboard" element={<div className="card">Papan Peringkat</div>} />
+            <Route path="/admin" element={<div className="card">Panel Admin</div>} />
+          </Routes>
+        </main>
+
+        <nav className="bottom-nav">
+          <NavLink to="/" end className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+            Jalur
+          </NavLink>
+          <NavLink to="/create" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+            Buat
+          </NavLink>
+          <NavLink
+            to="/leaderboard"
+            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+          >
+            Papan
+          </NavLink>
+          {user?.role === 'admin' && (
+            <NavLink to="/admin" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+              Admin
+            </NavLink>
+          )}
+        </nav>
+
+        <AuthModal
+          open={authOpen}
+          onClose={() => setAuthOpen(false)}
+          onSuccess={(u) => setUser(u)}
+        />
+      </div>
+    </BrowserRouter>
+  );
+}
