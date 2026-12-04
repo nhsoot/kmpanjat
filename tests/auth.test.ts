@@ -62,8 +62,8 @@ describe('auth routes and middleware', () => {
     expect(dup.status).toBe(409);
   });
 
-  it('rejects invalid PIN formats with 400', async () => {
-    for (const badPin of ['12a4', '123', '12345']) {
+  it('rejects invalid PIN formats with 400 and allows 4-6 digit PINs', async () => {
+    for (const badPin of ['12a4', '123', '1234567']) {
       const res = await app.request('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -71,6 +71,13 @@ describe('auth routes and middleware', () => {
       });
       expect(res.status).toBe(400);
     }
+
+    const sixDigit = await app.request('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nickname: 'Climber6', pin: '000789' }),
+    });
+    expect(sixDigit.status).toBe(201);
   });
 
   it('logs in with right PIN and returns 401 on wrong PIN', async () => {

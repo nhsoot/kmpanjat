@@ -25,12 +25,12 @@ export const registerSchema = z.object({
     .transform((v) => v.trim())
     .refine((v) => v.length >= 2 && v.length <= 24, 'Nickname harus 2–24 karakter')
     .refine((v) => /^[a-zA-Z0-9_ -]+$/.test(v), 'Nickname hanya boleh huruf, angka, spasi, _ atau -'),
-  pin: z.string().regex(/^\d{4}$/, 'PIN harus tepat 4 digit angka'),
+  pin: z.string().regex(/^\d{4,6}$/, 'PIN harus 4–6 digit angka'),
 });
 
 export const loginSchema = z.object({
   nickname: z.string().transform((v) => v.trim()).refine((v) => v.length > 0, 'Nickname wajib diisi'),
-  pin: z.string().regex(/^\d{4}$/, 'PIN harus tepat 4 digit angka'),
+  pin: z.string().regex(/^\d{4,6}$/, 'PIN harus 4–6 digit angka'),
 });
 
 export class LoginRateLimiter {

@@ -89,16 +89,16 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           </label>
 
           <label className="stack" style={{ gap: 4 }}>
-            <span className="muted">PIN 4 Digit</span>
+            <span className="muted">PIN (4–6 Digit)</span>
             <input
               className="input"
               type="password"
               inputMode="numeric"
-              pattern="\d{4}"
-              maxLength={4}
+              pattern="\d{4,6}"
+              maxLength={6}
               value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="••••"
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="••••••"
               required
             />
           </label>
