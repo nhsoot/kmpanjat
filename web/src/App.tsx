@@ -80,6 +80,7 @@ export function App() {
               path="/w/:slug/create"
               element={
                 <ProblemCreatePage
+                  key="create"
                   user={user}
                   wallData={wallData}
                   onOpenAuth={() => setAuthOpen(true)}
@@ -90,6 +91,7 @@ export function App() {
               path="/w/:slug/addon"
               element={
                 <ProblemCreatePage
+                  key="addon"
                   user={user}
                   wallData={wallData}
                   defaultMode="addon"

@@ -354,11 +354,6 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                         void handleSelectedHoldPatch({ radius: pendingRadius });
                       }
                     }}
-                    onMouseUp={() => {
-                      if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
-                        void handleSelectedHoldPatch({ radius: pendingRadius });
-                      }
-                    }}
                     onKeyUp={() => {
                       if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
                         void handleSelectedHoldPatch({ radius: pendingRadius });
@@ -500,8 +495,13 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               background: '#ffffff',
               alignSelf: 'center',
             }}
-            dangerouslySetInnerHTML={{ __html: qrSvg }}
-          />
+          >
+            <img
+              src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg)}`}
+              alt={`QR Code ${wallUrl}`}
+              style={{ width: '100%', height: '100%', display: 'block' }}
+            />
+          </div>
         )}
         <div className="row">
           <button

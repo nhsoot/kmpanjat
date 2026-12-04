@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type PointerEvent, type WheelEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type WheelEvent } from 'react';
 import { clampTransform, clientToNormalized, type CanvasTransform } from '../lib/canvasMath.ts';
 import type { HoldRole } from '../types.ts';
 
@@ -154,8 +154,9 @@ export function WallCanvas({
     }
   }
 
-  function handlePointerEnd(e: PointerEvent<HTMLDivElement>) {
-    pointersRef.current.delete(e.pointerId);
+  function releasePointer(pointerId: number) {
+    if (!pointersRef.current.has(pointerId)) return;
+    pointersRef.current.delete(pointerId);
     if (pointersRef.current.size < 2) {
       gestureRef.current.lastPinchDist = null;
     }
@@ -166,6 +167,30 @@ export function WallCanvas({
     if (gestureRef.current.wasMultiTouch || gestureRef.current.maxMovePx >= TAP_MAX_MOVE_PX) {
       suppressNextClickRef.current = true;
     }
+  }
+
+  useEffect(() => {
+    const onGlobalPointerEnd = (e: globalThis.PointerEvent) => {
+      releasePointer(e.pointerId);
+    };
+    const onWindowBlur = () => {
+      pointersRef.current.clear();
+      gestureRef.current.lastPinchDist = null;
+      gestureRef.current.startSingle = null;
+      gestureRef.current.lastSingle = null;
+    };
+    window.addEventListener('pointerup', onGlobalPointerEnd);
+    window.addEventListener('pointercancel', onGlobalPointerEnd);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('pointerup', onGlobalPointerEnd);
+      window.removeEventListener('pointercancel', onGlobalPointerEnd);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, []);
+
+  function handlePointerEnd(e: PointerEvent<HTMLDivElement>) {
+    releasePointer(e.pointerId);
   }
 
   function handleWheel(e: WheelEvent<HTMLDivElement>) {
