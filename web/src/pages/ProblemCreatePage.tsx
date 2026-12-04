@@ -206,10 +206,9 @@ export function ProblemCreatePage({
         </div>
       )}
 
-      <div className="card stack">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <strong>Mode Jalur</strong>
-          <div className="row">
+      <div className="sticky-brush-bar">
+        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+          <div className="row" style={{ gap: 6 }}>
             <button
               type="button"
               className={`chip ${mode === 'normal' ? 'active' : ''}`}
@@ -222,52 +221,47 @@ export function ProblemCreatePage({
               className={`chip ${mode === 'addon' ? 'active' : ''}`}
               onClick={() => handleModeSwitch('addon')}
             >
-              Add-On (Berurut)
+              Add-On Berurut
             </button>
           </div>
-        </div>
-
-        <div className="row-wrap">
-          {ROLE_OPTIONS.map((opt) => (
-            <button
-              key={opt.role}
-              type="button"
-              className={`chip ${brushRole === opt.role ? 'active' : ''}`}
-              style={
-                brushRole === opt.role
-                  ? { background: opt.color, borderColor: opt.color, color: '#020617' }
-                  : { borderColor: opt.color }
-              }
-              onClick={() => setBrushRole(opt.role)}
-            >
-              {opt.label}
-            </button>
-          ))}
-          {mode === 'normal' && (
-            <button
-              type="button"
-              className={`chip ${brushRole === 'erase' ? 'active' : ''}`}
-              onClick={() => setBrushRole('erase')}
-            >
-              Hapus
-            </button>
-          )}
-        </div>
-
-        <WallCanvas
-          imageUrl={activeSnapshot.image_url}
-          width={activeSnapshot.width}
-          height={activeSnapshot.height}
-          holds={wallHolds}
-          selectedHolds={selectionMap}
-          onHoldClick={handleHoldTap}
-        />
-
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <span className="muted">
-            Dipilih: {draftHolds.length} hold (Start {startCount}, Top {topCount})
+          <span className="muted" style={{ fontSize: '0.75rem' }}>
+            {draftHolds.length} hold • S:{startCount} • T:{topCount}
           </span>
-          <div className="row">
+        </div>
+
+        <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 6 }}>
+          <div className="row-wrap" style={{ gap: 6 }}>
+            {ROLE_OPTIONS.map((opt) => (
+              <button
+                key={opt.role}
+                type="button"
+                className={`chip ${brushRole === opt.role ? 'active' : ''}`}
+                style={
+                  brushRole === opt.role
+                    ? { background: opt.color, borderColor: opt.color, color: '#030503' }
+                    : { borderColor: opt.color, color: 'var(--text)' }
+                }
+                onClick={() => setBrushRole(opt.role)}
+              >
+                <span
+                  className="grade-dot"
+                  style={{ background: brushRole === opt.role ? '#030503' : opt.color }}
+                />
+                {opt.label}
+              </button>
+            ))}
+            {mode === 'normal' && (
+              <button
+                type="button"
+                className={`chip ${brushRole === 'erase' ? 'active' : ''}`}
+                onClick={() => setBrushRole('erase')}
+              >
+                Hapus
+              </button>
+            )}
+          </div>
+
+          <div className="row" style={{ gap: 6 }}>
             <button
               type="button"
               className="btn btn-sm"
@@ -286,6 +280,17 @@ export function ProblemCreatePage({
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="card stack" style={{ padding: 8 }}>
+        <WallCanvas
+          imageUrl={activeSnapshot.image_url}
+          width={activeSnapshot.width}
+          height={activeSnapshot.height}
+          holds={wallHolds}
+          selectedHolds={selectionMap}
+          onHoldClick={handleHoldTap}
+        />
       </div>
 
       <div className="card stack">
@@ -326,6 +331,13 @@ export function ProblemCreatePage({
             maxLength={500}
           />
         </label>
+
+        {(startCount < 1 || topCount < 1) && (
+          <span className="muted" style={{ fontSize: '0.78rem' }}>
+            Pilih minimal 1 hold <strong>Start</strong> (hijau) dan 1 hold <strong>Top</strong>{' '}
+            (merah) di foto wall sebelum menyimpan.
+          </span>
+        )}
 
         {error && <div className="error-box">{error}</div>}
 
