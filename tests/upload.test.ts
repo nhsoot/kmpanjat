@@ -39,13 +39,16 @@ async function makeJpegBuffer(width = 64, height = 48): Promise<Buffer> {
 
 describe('hardened upload door and wall snapshot routes', () => {
   let db: DatabaseSync;
+  let sandboxDir: string;
   let uploadDir: string;
   let app: Hono;
   let adminToken: string;
   let climberToken: string;
 
   beforeEach(async () => {
-    uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kmp-up-'));
+    sandboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kmp-up-'));
+    uploadDir = path.join(sandboxDir, 'uploads');
+    fs.mkdirSync(uploadDir, { recursive: true });
     db = openDatabase(':memory:');
     seedDefaults(db, { adminNickname: 'admin', adminPin: '1234' });
     app = new Hono();
@@ -70,7 +73,7 @@ describe('hardened upload door and wall snapshot routes', () => {
 
   afterEach(() => {
     db.close();
-    fs.rmSync(uploadDir, { recursive: true, force: true });
+    fs.rmSync(sandboxDir, { recursive: true, force: true });
   });
 
   it('saves valid PNG and JPEG as sanitized WebP without preserving original filename', async () => {

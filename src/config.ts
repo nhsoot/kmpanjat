@@ -12,9 +12,9 @@ export interface AppConfig {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const portRaw = Number(env.PORT ?? '3000');
-  const port = Number.isInteger(portRaw) && portRaw > 0 ? portRaw : 3000;
-  const host = env.HOST?.trim() || '0.0.0.0';
+  const portRaw = Number(env.PORT ?? '3456');
+  const port = Number.isInteger(portRaw) && portRaw > 0 ? portRaw : 3456;
+  const host = env.HOST?.trim() || '127.0.0.1';
   const dataDir = path.resolve(env.DATA_DIR?.trim() || './data');
   const dbPath = path.resolve(env.DB_PATH?.trim() || path.join(dataDir, 'kmpanjat.db'));
   const uploadDir = path.resolve(env.UPLOAD_DIR?.trim() || path.join(dataDir, 'uploads'));
