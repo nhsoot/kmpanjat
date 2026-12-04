@@ -6,6 +6,8 @@ import { AuthModal } from './components/AuthModal.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { WallBrowsePage } from './pages/WallBrowsePage.tsx';
 import { ProblemCreatePage } from './pages/ProblemCreatePage.tsx';
+import { ProblemViewPage } from './pages/ProblemViewPage.tsx';
+import { LeaderboardPage } from './pages/LeaderboardPage.tsx';
 
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -83,8 +85,11 @@ export function App() {
                 />
               }
             />
-            <Route path="/problems/:id" element={<div className="card">Detail Jalur</div>} />
-            <Route path="/leaderboard" element={<div className="card">Papan Peringkat</div>} />
+            <Route
+              path="/problems/:id"
+              element={<ProblemViewPage user={user} onOpenAuth={() => setAuthOpen(true)} />}
+            />
+            <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route
               path="/admin"
               element={
