@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { api } from './api.ts';
 import type { AuthUser, WallDetailResponse } from './types.ts';
 import { AuthModal } from './components/AuthModal.tsx';
@@ -74,7 +74,47 @@ export function App() {
 
         <main className="app-main">
           <Routes>
-            <Route path="/" element={<WallBrowsePage wallData={wallData} />} />
+            <Route path="/" element={<Navigate to="/w/xwasi" replace />} />
+            <Route path="/w/:slug" element={<WallBrowsePage wallData={wallData} />} />
+            <Route
+              path="/w/:slug/create"
+              element={
+                <ProblemCreatePage
+                  user={user}
+                  wallData={wallData}
+                  onOpenAuth={() => setAuthOpen(true)}
+                />
+              }
+            />
+            <Route
+              path="/w/:slug/addon"
+              element={
+                <ProblemCreatePage
+                  user={user}
+                  wallData={wallData}
+                  defaultMode="addon"
+                  onOpenAuth={() => setAuthOpen(true)}
+                />
+              }
+            />
+            <Route
+              path="/w/:slug/p/:id"
+              element={<ProblemViewPage user={user} onOpenAuth={() => setAuthOpen(true)} />}
+            />
+            <Route path="/w/:slug/leaderboard" element={<LeaderboardPage />} />
+            <Route
+              path="/w/:slug/admin"
+              element={
+                <AdminPage
+                  user={user}
+                  wallData={wallData}
+                  onWallUpdated={refreshWall}
+                  onOpenAuth={() => setAuthOpen(true)}
+                />
+              }
+            />
+
+            {/* Legacy aliases */}
             <Route
               path="/create"
               element={
@@ -101,24 +141,35 @@ export function App() {
                 />
               }
             />
+            <Route path="*" element={<Navigate to="/w/xwasi" replace />} />
           </Routes>
         </main>
 
         <nav className="bottom-nav">
-          <NavLink to="/" end className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+          <NavLink
+            to="/w/xwasi"
+            end
+            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+          >
             Jalur
           </NavLink>
-          <NavLink to="/create" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+          <NavLink
+            to="/w/xwasi/create"
+            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+          >
             Buat
           </NavLink>
           <NavLink
-            to="/leaderboard"
+            to="/w/xwasi/leaderboard"
             className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
           >
             Papan
           </NavLink>
           {user?.role === 'admin' && (
-            <NavLink to="/admin" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+            <NavLink
+              to="/w/xwasi/admin"
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            >
               Admin
             </NavLink>
           )}

@@ -167,7 +167,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
         {problem.parent_problem && (
           <div className="muted">
             Remix dari:{' '}
-            <Link to={`/problems/${problem.parent_problem.id}`} style={{ color: 'var(--primary)' }}>
+            <Link to={`/w/xwasi/p/${problem.parent_problem.id}`} style={{ color: 'var(--primary)' }}>
               {problem.parent_problem.name}
             </Link>
           </div>
@@ -182,7 +182,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
               ? `${problem.missing_hold_count} hold pada jalur ini sudah dilepas atau berubah.`
               : 'Jalur ini dibuat pada foto wall versi lama.'}
           </span>
-          <Link to={`/create?remix=${problem.id}`} className="btn btn-primary btn-sm">
+          <Link to={`/w/xwasi/create?remix=${problem.id}`} className="btn btn-primary btn-sm">
             Remix ke Hold Baru
           </Link>
         </div>
@@ -304,7 +304,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
       </div>
 
       <div className="row-wrap">
-        <Link to={`/create?remix=${problem.id}`} className="btn" style={{ flex: 1 }}>
+        <Link to={`/w/xwasi/create?remix=${problem.id}`} className="btn" style={{ flex: 1 }}>
           Remix Jalur Ini
         </Link>
         {canManage && (
@@ -318,7 +318,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
         <div className="card stack">
           <strong>Remix dari Jalur Ini</strong>
           {problem.remixes.map((r) => (
-            <Link key={r.id} to={`/problems/${r.id}`} style={{ color: 'var(--primary)' }}>
+            <Link key={r.id} to={`/w/xwasi/p/${r.id}`} style={{ color: 'var(--primary)' }}>
               {r.name}
             </Link>
           ))}

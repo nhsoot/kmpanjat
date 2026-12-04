@@ -207,7 +207,7 @@ export function LeaderboardPage() {
           {feed.map((item) => (
             <Link
               key={item.id}
-              to={`/problems/${item.problem_id}`}
+              to={`/w/xwasi/p/${item.problem_id}`}
               className="card stack"
               style={{ textDecoration: 'none', color: 'inherit', gap: 6 }}
             >

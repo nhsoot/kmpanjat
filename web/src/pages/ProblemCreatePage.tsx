@@ -7,6 +7,7 @@ import type { AuthUser, HoldRole, ProblemMode, WallDetailResponse } from '../typ
 interface ProblemCreatePageProps {
   user: AuthUser | null;
   wallData: WallDetailResponse | null;
+  defaultMode?: ProblemMode;
   onOpenAuth: () => void;
 }
 
@@ -23,14 +24,19 @@ const ROLE_OPTIONS: Array<{ role: HoldRole; label: string; color: string }> = [
   { role: 'top', label: 'Top', color: '#ec4899' },
 ];
 
-export function ProblemCreatePage({ user, wallData, onOpenAuth }: ProblemCreatePageProps) {
+export function ProblemCreatePage({
+  user,
+  wallData,
+  defaultMode = 'normal',
+  onOpenAuth,
+}: ProblemCreatePageProps) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const remixIdParam = searchParams.get('remix');
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [mode, setMode] = useState<ProblemMode>('normal');
+  const [mode, setMode] = useState<ProblemMode>(defaultMode);
   const [gradeId, setGradeId] = useState<number | ''>('');
   const [parentProblemId, setParentProblemId] = useState<number | null>(null);
   const [remixSourceName, setRemixSourceName] = useState<string | null>(null);
@@ -157,7 +163,7 @@ export function ProblemCreatePage({ user, wallData, onOpenAuth }: ProblemCreateP
         mode,
         holds: draftHolds,
       });
-      navigate(`/problems/${res.problem.id}`);
+      navigate(`/w/xwasi/p/${res.problem.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal menyimpan jalur');
     } finally {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import QRCode from 'qrcode';
 import { api, ApiError } from '../api.ts';
 import { WallCanvas } from '../components/WallCanvas.tsx';
 import type { AuthUser, Grade, WallDetailResponse, WallHold } from '../types.ts';
@@ -25,8 +26,22 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const [newGradeRank, setNewGradeRank] = useState(6);
 
   const [editingGrade, setEditingGrade] = useState<Grade | null>(null);
+  const [qrSvg, setQrSvg] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const wallUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}/w/xwasi` : '/w/xwasi';
+
+  useEffect(() => {
+    QRCode.toString(wallUrl, {
+      type: 'svg',
+      margin: 2,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    })
+      .then((svg) => setQrSvg(svg))
+      .catch(() => setQrSvg(''));
+  }, [wallUrl]);
 
   const activeSnapshot = wallData?.active_snapshot ?? null;
 
@@ -403,6 +418,66 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
             Tambah Grade
           </button>
         </form>
+      </section>
+
+      <section className="card stack">
+        <strong>4. QR Code Wall (Cetak Tempel Wall)</strong>
+        <span className="muted">
+          Scan QR ini langsung membuka <code>{wallUrl}</code>
+        </span>
+        {qrSvg && (
+          <div
+            style={{
+              width: 196,
+              height: 196,
+              padding: 8,
+              borderRadius: 12,
+              background: '#ffffff',
+              alignSelf: 'center',
+            }}
+            dangerouslySetInnerHTML={{ __html: qrSvg }}
+          />
+        )}
+        <div className="row">
+          <button
+            type="button"
+            className="btn"
+            style={{ flex: 1 }}
+            disabled={!qrSvg}
+            onClick={() => {
+              const blob = new Blob([qrSvg], { type: 'image/svg+xml;charset=utf-8' });
+              const href = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = href;
+              a.download = 'kmpanjat-xwasi-qr.svg';
+              a.click();
+              URL.revokeObjectURL(href);
+            }}
+          >
+            Download SVG
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ flex: 1 }}
+            onClick={() => {
+              QRCode.toDataURL(wallUrl, {
+                width: 640,
+                margin: 2,
+                color: { dark: '#0f172a', light: '#ffffff' },
+              })
+                .then((dataUrl) => {
+                  const a = document.createElement('a');
+                  a.href = dataUrl;
+                  a.download = 'kmpanjat-xwasi-qr.png';
+                  a.click();
+                })
+                .catch(() => setErrorMsg('Gagal membuat QR PNG'));
+            }}
+          >
+            Download PNG
+          </button>
+        </div>
       </section>
     </div>
   );

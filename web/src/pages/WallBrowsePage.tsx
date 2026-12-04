@@ -128,7 +128,7 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
       ) : problems.length === 0 ? (
         <div className="card stack">
           <span className="muted">Belum ada jalur yang cocok dengan filter ini.</span>
-          <Link to="/create" className="btn btn-primary">
+          <Link to="/w/xwasi/create" className="btn btn-primary">
             Buat Jalur Pertama
           </Link>
         </div>
@@ -137,7 +137,7 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
           {problems.map((p) => (
             <Link
               key={p.id}
-              to={`/problems/${p.id}`}
+              to={`/w/xwasi/p/${p.id}`}
               className="card stack"
               style={{ textDecoration: 'none', color: 'inherit', gap: 6 }}
             >
