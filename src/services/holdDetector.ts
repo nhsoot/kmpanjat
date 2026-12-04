@@ -76,21 +76,39 @@ function extractJsonArrayText(raw: string): string {
   return s;
 }
 
+function extractBoxesFallback(raw: string): number[][] {
+  const boxes: number[][] = [];
+  const re =
+    /"box_2d"\s*:\s*\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(raw)) !== null) {
+    boxes.push([Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])]);
+  }
+  return boxes;
+}
+
 export function parseAndFilterDetections(
   rawText: string,
   width: number,
   height: number,
   existingHolds: ExistingHoldPoint[] = []
 ): { candidates: DetectedHoldCandidate[]; skippedExisting: number } {
-  let parsed: unknown;
+  let items: unknown[] | null = null;
   try {
-    parsed = JSON.parse(extractJsonArrayText(rawText));
+    const parsed: unknown = JSON.parse(extractJsonArrayText(rawText));
+    if (Array.isArray(parsed)) {
+      items = parsed;
+    }
   } catch {
-    throw new HoldDetectionError(502, 'Respon detektor hold tidak berupa JSON yang valid');
+    // Fall back to regex extraction for truncated or slightly malformed JSON arrays
   }
 
-  if (!Array.isArray(parsed)) {
-    throw new HoldDetectionError(502, 'Respon detektor hold bukan array');
+  if (!items) {
+    const fallbackBoxes = extractBoxesFallback(rawText);
+    if (fallbackBoxes.length === 0) {
+      throw new HoldDetectionError(502, 'Respon detektor hold tidak berupa JSON yang valid');
+    }
+    items = fallbackBoxes;
   }
 
   const safeW = width > 0 ? width : 1000;
@@ -98,7 +116,7 @@ export function parseAndFilterDetections(
   const aspect = safeH / safeW;
 
   const rawCandidates: DetectedHoldCandidate[] = [];
-  for (const item of parsed) {
+  for (const item of items) {
     const box =
       item && typeof item === 'object' && Array.isArray((item as { box_2d?: unknown }).box_2d)
         ? (item as { box_2d: unknown[] }).box_2d
@@ -172,6 +190,7 @@ export async function detectHoldsFromImage(params: DetectHoldsParams): Promise<D
   const body: Record<string, unknown> = {
     model: params.config.model,
     temperature: 0.1,
+    max_tokens: 8192,
     messages: [
       {
         role: 'user',

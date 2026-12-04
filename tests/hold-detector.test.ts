@@ -35,7 +35,12 @@ describe('hold auto-detection parser and route', () => {
     expect(candidates[1]).toMatchObject({ x: 0.74, y: 0.83 });
   });
 
-  it('throws HoldDetectionError(502) on invalid JSON', () => {
+  it('recovers valid box_2d entries from truncated JSON and throws 502 when none exist', () => {
+    const truncated = '```json\n[{"box_2d": [100, 200, 140, 240]}, {"box_2d": [300, 400, 350, 450]}, {"box_2d": [600';
+    const res = parseAndFilterDetections(truncated, 1000, 1000);
+    expect(res.candidates).toHaveLength(2);
+    expect(res.candidates[0]).toMatchObject({ x: 0.22, y: 0.12 });
+
     expect(() => parseAndFilterDetections('not json at all', 1000, 1000)).toThrow(
       HoldDetectionError
     );
