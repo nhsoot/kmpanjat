@@ -8,7 +8,7 @@ const createAttemptSchema = z.object({
   fell_hold_id: z.number().int().positive().nullable().optional(),
   note: z
     .string()
-    .transform((s) => s.trim().slice(0, 300))
+    .transform((s) => s.trim().slice(0, 200))
     .optional()
     .default(''),
 });
@@ -50,7 +50,7 @@ export function createProblemAttemptsRoutes(db: DatabaseSync): Hono<AppEnv> {
         .prepare('SELECT COUNT(*) AS c FROM attempts WHERE problem_id = ? AND user_id = ?')
         .get(problemId, user.id) as { c: number };
       if (prior.c > 0) {
-        return c.json({ error: 'Flash hanya berlaku di percobaan pertama' }, 400);
+        return c.json({ error: 'Sudah pernah coba jalur ini — log sebagai Send aja!' }, 409);
       }
     }
 
@@ -93,7 +93,7 @@ export function createProblemAttemptsRoutes(db: DatabaseSync): Hono<AppEnv> {
       isFa = earliest?.id === attemptId;
     }
 
-    return c.json({ attempt, is_fa: isFa }, 201);
+    return c.json({ attempt, is_fa: isFa, claimed_fa: isFa }, 201);
   });
 
   return router;

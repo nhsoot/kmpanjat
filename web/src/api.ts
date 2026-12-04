@@ -4,7 +4,7 @@ import type {
   FeedItem,
   Grade,
   HoldRole,
-  LeaderboardEntry,
+  LeaderboardResponse,
   ProblemDetail,
   ProblemMode,
   ProblemSummary,
@@ -188,7 +188,7 @@ export const api = {
   logAttempt(
     problemId: number,
     payload: { outcome: AttemptOutcome; fell_hold_id?: number | null; note?: string }
-  ): Promise<{ attempt: unknown; is_fa: boolean }> {
+  ): Promise<{ attempt: unknown; is_fa: boolean; claimed_fa: boolean }> {
     return requestJson(`/api/problems/${problemId}/attempts`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -201,8 +201,11 @@ export const api = {
 
   getLeaderboard(
     slug = 'xwasi',
-    period: 'week' | 'month' | 'all' = 'week'
-  ): Promise<{ period: string; leaderboard: LeaderboardEntry[] }> {
-    return requestJson(`/api/walls/${encodeURIComponent(slug)}/leaderboard?period=${period}`);
+    period: 'month' | 'all' = 'month',
+    month?: string
+  ): Promise<LeaderboardResponse> {
+    const qs = new URLSearchParams({ period });
+    if (month) qs.set('month', month);
+    return requestJson(`/api/walls/${encodeURIComponent(slug)}/leaderboard?${qs.toString()}`);
   },
 };

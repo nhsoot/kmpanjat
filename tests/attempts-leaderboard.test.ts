@@ -139,7 +139,19 @@ describe('attempts, FA detection, feed, and leaderboard', () => {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberCToken}` },
       body: JSON.stringify({ outcome: 'flash' }),
     });
-    expect(lateFlash.status).toBe(400);
+    expect(lateFlash.status).toBe(409);
+    expect(((await lateFlash.json()) as { error: string }).error).toBe(
+      'Sudah pernah coba jalur ini — log sebagai Send aja!'
+    );
+
+    const longNote = 'x'.repeat(250);
+    const noteRes = await app.request(`/api/problems/${problemId}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberCToken}` },
+      body: JSON.stringify({ outcome: 'send', note: longNote }),
+    });
+    expect(noteRes.status).toBe(201);
+    expect(((await noteRes.json()) as { attempt: { note: string } }).attempt.note).toHaveLength(200);
   });
 
   it('rejects fell_hold_id that does not belong to the problem with 400', async () => {
@@ -166,7 +178,9 @@ describe('attempts, FA detection, feed, and leaderboard', () => {
       body: JSON.stringify({ outcome: 'flash' }),
     });
     expect(firstNonSetter.status).toBe(201);
-    expect(((await firstNonSetter.json()) as { is_fa: boolean }).is_fa).toBe(true);
+    const firstNonSetterBody = (await firstNonSetter.json()) as { is_fa: boolean; claimed_fa: boolean };
+    expect(firstNonSetterBody.is_fa).toBe(true);
+    expect(firstNonSetterBody.claimed_fa).toBe(true);
 
     const secondNonSetter = await app.request(`/api/problems/${problemId}/attempts`, {
       method: 'POST',
@@ -203,20 +217,13 @@ describe('attempts, FA detection, feed, and leaderboard', () => {
     expect(feed[1]?.problem_name).toBe('Dyno Tengah');
   });
 
-  it('ranks climbers accurately on leaderboard across period=week and period=all', async () => {
-    // ClimberB flashes problem 1 (FA)
-    await app.request(`/api/problems/${problemId}/attempts`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberBToken}` },
-      body: JSON.stringify({ outcome: 'flash' }),
-    });
-
-    // ClimberC sets a second problem and gets an old backdated send (>10 days ago)
+  it('computes 4-tab 1000/S leaderboard accurately across period=all and period=month', async () => {
+    // SetterA creates P2
     const prob2Res = await app.request('/api/walls/xwasi/problems', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberCToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${setterToken}` },
       body: JSON.stringify({
-        name: 'Jalur C',
+        name: 'Jalur 2',
         holds: [
           { hold_id: holdIds[0], role: 'start' },
           { hold_id: holdIds[2], role: 'top' },
@@ -225,59 +232,90 @@ describe('attempts, FA detection, feed, and leaderboard', () => {
     });
     const problem2Id = ((await prob2Res.json()) as { problem: { id: number } }).problem.id;
 
-    // Backdate an older problem & ClimberC's send on it to 14 days ago
-    const oldDate = new Date(Date.now() - 14 * 86400 * 1000).toISOString();
-    const oldProbRes = await app.request('/api/walls/xwasi/problems', {
+    // ClimberB tries P1, fails flash with 409, then sends P1 (claims FA)
+    await app.request(`/api/problems/${problemId}/attempts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${setterToken}` },
-      body: JSON.stringify({
-        name: 'Jalur Lama',
-        holds: [
-          { hold_id: holdIds[0], role: 'start' },
-          { hold_id: holdIds[2], role: 'top' },
-        ],
-      }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberBToken}` },
+      body: JSON.stringify({ outcome: 'try', fell_hold_id: holdIds[1] }),
     });
-    const oldProbId = ((await oldProbRes.json()) as { problem: { id: number } }).problem.id;
-    db.prepare('UPDATE problems SET created_at = ? WHERE id = ?').run(oldDate, oldProbId);
-
-    const climberCUser = db.prepare("SELECT id FROM users WHERE nickname = 'ClimberC'").get() as { id: number };
-    db.prepare(
-      "INSERT INTO attempts (problem_id, user_id, outcome, note, created_at) VALUES (?, ?, 'send', '', ?)"
-    ).run(oldProbId, climberCUser.id, oldDate);
-
-    // Also ClimberB sends problem2 today (another FA)
-    await app.request(`/api/problems/${problem2Id}/attempts`, {
+    const sendB = await app.request(`/api/problems/${problemId}/attempts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberBToken}` },
       body: JSON.stringify({ outcome: 'send' }),
     });
+    expect(((await sendB.json()) as { claimed_fa: boolean }).claimed_fa).toBe(true);
 
-    const weekRes = await app.request('/api/walls/xwasi/leaderboard?period=week');
-    expect(weekRes.status).toBe(200);
-    const weekBoard = ((await weekRes.json()) as {
-      leaderboard: Array<{
-        nickname: string;
-        sends: number;
-        flashes: number;
-        fa_count: number;
-        problems_set: number;
-      }>;
-    }).leaderboard;
+    // ClimberC flashes P1, then logs a duplicate send (must NOT double-count)
+    await app.request(`/api/problems/${problemId}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberCToken}` },
+      body: JSON.stringify({ outcome: 'flash' }),
+    });
+    const dupC = await app.request(`/api/problems/${problemId}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberCToken}` },
+      body: JSON.stringify({ outcome: 'send' }),
+    });
+    expect(dupC.status).toBe(201);
 
-    const bWeek = weekBoard.find((r) => r.nickname === 'ClimberB')!;
-    const cWeek = weekBoard.find((r) => r.nickname === 'ClimberC')!;
-    const aWeek = weekBoard.find((r) => r.nickname === 'SetterA')!;
-    expect(bWeek).toMatchObject({ sends: 2, flashes: 1, fa_count: 2, problems_set: 0 });
-    expect(cWeek).toMatchObject({ sends: 0, flashes: 0, fa_count: 0, problems_set: 1 });
-    expect(aWeek).toMatchObject({ sends: 0, flashes: 0, fa_count: 0, problems_set: 1 });
+    // SetterA sends own P2 (must NOT award FA)
+    const setterSendP2 = await app.request(`/api/problems/${problem2Id}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${setterToken}` },
+      body: JSON.stringify({ outcome: 'send' }),
+    });
+    expect(((await setterSendP2.json()) as { claimed_fa: boolean }).claimed_fa).toBe(false);
 
     const allRes = await app.request('/api/walls/xwasi/leaderboard?period=all');
     expect(allRes.status).toBe(200);
-    const allBoard = ((await allRes.json()) as {
-      leaderboard: Array<{ nickname: string; sends: number }>;
-    }).leaderboard;
-    const cAll = allBoard.find((r) => r.nickname === 'ClimberC')!;
-    expect(cAll.sends).toBe(1);
+    const allBoard = (await allRes.json()) as {
+      period: string;
+      month: string;
+      score: Array<{ nickname: string; score: number }>;
+      fa: Array<{ nickname: string; fa_count: number }>;
+      volume: Array<{ nickname: string; sends: number }>;
+      setter: Array<{ nickname: string; unique_climbers: number }>;
+    };
+
+    expect(allBoard.period).toBe('all');
+    // P1 has 2 unique senders -> base = 500; ClimberC flash = 575, ClimberB send = 500
+    const scoreC = allBoard.score.find((r) => r.nickname === 'ClimberC')!;
+    const scoreB = allBoard.score.find((r) => r.nickname === 'ClimberB')!;
+    expect(scoreC.score).toBe(575);
+    expect(scoreB.score).toBe(500);
+    expect(allBoard.score.indexOf(scoreC)).toBeLessThan(allBoard.score.indexOf(scoreB));
+
+    expect(allBoard.fa.find((r) => r.nickname === 'ClimberB')?.fa_count).toBe(1);
+    expect(allBoard.fa.find((r) => r.nickname === 'ClimberC')).toBeUndefined();
+    expect(allBoard.fa.find((r) => r.nickname === 'SetterA')).toBeUndefined();
+
+    expect(allBoard.volume.find((r) => r.nickname === 'ClimberB')?.sends).toBe(1);
+    expect(allBoard.volume.find((r) => r.nickname === 'ClimberC')?.sends).toBe(1);
+
+    expect(allBoard.setter.find((r) => r.nickname === 'SetterA')?.unique_climbers).toBe(2);
+
+    // Month filter with empty past month
+    const oldMonthRes = await app.request('/api/walls/xwasi/leaderboard?period=month&month=2025-01');
+    expect(oldMonthRes.status).toBe(200);
+    const oldMonth = (await oldMonthRes.json()) as {
+      period: string;
+      month: string;
+      score: unknown[];
+      fa: unknown[];
+      volume: unknown[];
+      setter: unknown[];
+    };
+    expect(oldMonth).toMatchObject({ period: 'month', month: '2025-01', score: [], fa: [], volume: [], setter: [] });
+
+    // Invalid month format -> 400
+    const badMonthRes = await app.request('/api/walls/xwasi/leaderboard?period=month&month=2025-1');
+    expect(badMonthRes.status).toBe(400);
+
+    // Default period=month includes today's UTC month
+    const currentMonthRes = await app.request('/api/walls/xwasi/leaderboard');
+    expect(currentMonthRes.status).toBe(200);
+    const currentMonth = (await currentMonthRes.json()) as { period: string; score: Array<{ nickname: string; score: number }> };
+    expect(currentMonth.period).toBe('month');
+    expect(currentMonth.score.find((r) => r.nickname === 'ClimberC')?.score).toBe(575);
   });
 });

@@ -137,10 +137,14 @@ describe('app assembly, static fallback, and end-to-end smoke flow', () => {
     expect(feed).toHaveLength(1);
     expect(feed[0]).toMatchObject({ nickname: 'Qinthar', is_fa: true });
 
-    const lbRes = await app.request('/api/walls/xwasi/leaderboard?period=week');
+    const lbRes = await app.request('/api/walls/xwasi/leaderboard?period=month');
     expect(lbRes.status).toBe(200);
-    const lb = ((await lbRes.json()) as { leaderboard: Array<{ nickname: string; fa_count: number }> }).leaderboard;
-    expect(lb.find((r) => r.nickname === 'Qinthar')?.fa_count).toBe(1);
+    const lb = (await lbRes.json()) as {
+      score: Array<{ nickname: string; score: number }>;
+      fa: Array<{ nickname: string; fa_count: number }>;
+    };
+    expect(lb.fa.find((r) => r.nickname === 'Qinthar')?.fa_count).toBe(1);
+    expect(lb.score.find((r) => r.nickname === 'Qinthar')?.score).toBe(1150);
 
     const imgRes = await app.request(snap.image_url);
     expect(imgRes.status).toBe(200);

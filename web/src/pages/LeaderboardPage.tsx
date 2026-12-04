@@ -1,12 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api.ts';
-import type { FeedItem, LeaderboardEntry } from '../types.ts';
+import type { FeedItem, LeaderboardResponse } from '../types.ts';
+
+type BoardSubTab = 'score' | 'fa' | 'volume' | 'setter';
+
+const SUB_TABS: Array<{ id: BoardSubTab; label: string }> = [
+  { id: 'score', label: 'Skor' },
+  { id: 'fa', label: 'FA Hunter' },
+  { id: 'volume', label: 'Volume' },
+  { id: 'setter', label: 'Top Setter' },
+];
 
 export function LeaderboardPage() {
   const [tab, setTab] = useState<'board' | 'feed'>('board');
-  const [period, setPeriod] = useState<'week' | 'month' | 'all'>('week');
-  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [period, setPeriod] = useState<'month' | 'all'>('month');
+  const [subTab, setSubTab] = useState<BoardSubTab>('score');
+  const [board, setBoard] = useState<LeaderboardResponse | null>(null);
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +27,7 @@ export function LeaderboardPage() {
     Promise.all([api.getLeaderboard('xwasi', period), api.getFeed('xwasi', 30)])
       .then(([lbRes, feedRes]) => {
         if (!active) return;
-        setEntries(lbRes.leaderboard);
+        setBoard(lbRes);
         setFeed(feedRes.feed);
         setError(null);
       })
@@ -32,6 +42,8 @@ export function LeaderboardPage() {
       active = false;
     };
   }, [period]);
+
+  const rows = board ? board[subTab] : [];
 
   return (
     <div className="stack">
@@ -59,55 +71,130 @@ export function LeaderboardPage() {
           <div className="row-wrap">
             <button
               type="button"
-              className={`chip ${period === 'week' ? 'active' : ''}`}
-              onClick={() => setPeriod('week')}
-            >
-              Minggu Ini
-            </button>
-            <button
-              type="button"
               className={`chip ${period === 'month' ? 'active' : ''}`}
               onClick={() => setPeriod('month')}
             >
-              Bulan Ini
+              Bulan Ini {board?.period === 'month' ? `(${board.month})` : ''}
             </button>
             <button
               type="button"
               className={`chip ${period === 'all' ? 'active' : ''}`}
               onClick={() => setPeriod('all')}
             >
-              Semua Waktu
+              All-Time
             </button>
+          </div>
+
+          <div className="row-wrap">
+            {SUB_TABS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`chip ${subTab === item.id ? 'active' : ''}`}
+                onClick={() => setSubTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
 
           {loading ? (
             <div className="card muted">Memuat peringkat...</div>
-          ) : entries.length === 0 ? (
+          ) : rows.length === 0 ? (
             <div className="card muted">Belum ada aktivitas di periode ini.</div>
           ) : (
             <div className="stack">
-              {entries.map((row, idx) => (
-                <div
-                  key={row.user_id}
-                  className="card row"
-                  style={{ justifyContent: 'space-between' }}
-                >
-                  <div className="row">
-                    <span className="badge" style={{ minWidth: 34, justifyContent: 'center' }}>
-                      #{idx + 1}
-                    </span>
-                    <div className="stack" style={{ gap: 2 }}>
-                      <strong>{row.nickname}</strong>
-                      <span className="muted" style={{ fontSize: '0.78rem' }}>
-                        Flash {row.flashes} • FA {row.fa_count} • Set {row.problems_set}
+              {subTab === 'score' &&
+                board?.score.map((row, idx) => (
+                  <div
+                    key={row.user_id}
+                    className="card row"
+                    style={{ justifyContent: 'space-between' }}
+                  >
+                    <div className="row">
+                      <span className="badge" style={{ minWidth: 34, justifyContent: 'center' }}>
+                        #{idx + 1}
                       </span>
+                      <div className="stack" style={{ gap: 2 }}>
+                        <strong>{row.nickname}</strong>
+                        <span className="muted" style={{ fontSize: '0.78rem' }}>
+                          {row.sends} send • {row.flashes} flash
+                        </span>
+                      </div>
+                    </div>
+                    <div
+                      className="badge"
+                      style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
+                    >
+                      {row.score} pts
                     </div>
                   </div>
-                  <div className="badge" style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}>
-                    {row.sends} send
+                ))}
+
+              {subTab === 'fa' &&
+                board?.fa.map((row, idx) => (
+                  <div
+                    key={row.user_id}
+                    className="card row"
+                    style={{ justifyContent: 'space-between' }}
+                  >
+                    <div className="row">
+                      <span className="badge" style={{ minWidth: 34, justifyContent: 'center' }}>
+                        #{idx + 1}
+                      </span>
+                      <strong>{row.nickname}</strong>
+                    </div>
+                    <div className="badge" style={{ borderColor: '#22c55e', color: '#86efac' }}>
+                      {row.fa_count} FA
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+
+              {subTab === 'volume' &&
+                board?.volume.map((row, idx) => (
+                  <div
+                    key={row.user_id}
+                    className="card row"
+                    style={{ justifyContent: 'space-between' }}
+                  >
+                    <div className="row">
+                      <span className="badge" style={{ minWidth: 34, justifyContent: 'center' }}>
+                        #{idx + 1}
+                      </span>
+                      <strong>{row.nickname}</strong>
+                    </div>
+                    <div
+                      className="badge"
+                      style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
+                    >
+                      {row.sends} send
+                    </div>
+                  </div>
+                ))}
+
+              {subTab === 'setter' &&
+                board?.setter.map((row, idx) => (
+                  <div
+                    key={row.user_id}
+                    className="card row"
+                    style={{ justifyContent: 'space-between' }}
+                  >
+                    <div className="row">
+                      <span className="badge" style={{ minWidth: 34, justifyContent: 'center' }}>
+                        #{idx + 1}
+                      </span>
+                      <div className="stack" style={{ gap: 2 }}>
+                        <strong>{row.nickname}</strong>
+                        <span className="muted" style={{ fontSize: '0.78rem' }}>
+                          {row.problems_set} jalur dicoba
+                        </span>
+                      </div>
+                    </div>
+                    <div className="badge" style={{ borderColor: '#facc15', color: '#fef08a' }}>
+                      {row.unique_climbers} pemanjat
+                    </div>
+                  </div>
+                ))}
             </div>
           )}
         </>

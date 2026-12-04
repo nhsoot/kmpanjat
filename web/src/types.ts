@@ -123,12 +123,38 @@ export interface FeedItem {
   is_fa: boolean;
 }
 
-export interface LeaderboardEntry {
+export interface LeaderboardScoreEntry {
+  user_id: number;
+  nickname: string;
+  score: number;
+  sends: number;
+  flashes: number;
+}
+
+export interface LeaderboardFaEntry {
+  user_id: number;
+  nickname: string;
+  fa_count: number;
+}
+
+export interface LeaderboardVolumeEntry {
   user_id: number;
   nickname: string;
   sends: number;
-  flashes: number;
-  tries: number;
-  fa_count: number;
+}
+
+export interface LeaderboardSetterEntry {
+  user_id: number;
+  nickname: string;
+  unique_climbers: number;
   problems_set: number;
+}
+
+export interface LeaderboardResponse {
+  period: 'month' | 'all';
+  month: string;
+  score: LeaderboardScoreEntry[];
+  fa: LeaderboardFaEntry[];
+  volume: LeaderboardVolumeEntry[];
+  setter: LeaderboardSetterEntry[];
 }
