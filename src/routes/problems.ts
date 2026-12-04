@@ -1,0 +1,563 @@
+import { Hono } from 'hono';
+import type { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
+import { optionalAuth, requireAuth, type AppEnv } from '../middleware/auth.js';
+
+const problemHoldInputSchema = z.object({
+  hold_id: z.number().int().positive(),
+  role: z.enum(['start', 'hand', 'foot', 'top']),
+  step_order: z.number().int().positive().nullable().optional(),
+});
+
+const createProblemSchema = z.object({
+  name: z
+    .string()
+    .transform((s) => s.trim())
+    .refine((s) => s.length >= 1 && s.length <= 80, 'Nama jalur 1–80 karakter'),
+  description: z
+    .string()
+    .transform((s) => s.trim().slice(0, 500))
+    .optional()
+    .default(''),
+  grade_id: z.number().int().positive().optional(),
+  snapshot_id: z.number().int().positive().optional(),
+  parent_problem_id: z.number().int().positive().nullable().optional(),
+  mode: z.enum(['normal', 'addon']).optional().default('normal'),
+  holds: z.array(problemHoldInputSchema).min(2, 'Minimal 2 hold untuk membuat jalur').max(100),
+});
+
+const patchProblemSchema = z
+  .object({
+    name: z
+      .string()
+      .transform((s) => s.trim())
+      .refine((s) => s.length >= 1 && s.length <= 80, 'Nama jalur 1–80 karakter')
+      .optional(),
+    description: z
+      .string()
+      .transform((s) => s.trim().slice(0, 500))
+      .optional(),
+    grade_id: z.number().int().positive().optional(),
+    status: z.enum(['active', 'archived']).optional(),
+  })
+  .refine((val) => Object.keys(val).length > 0, 'Minimal 1 field untuk diperbarui');
+
+interface ProblemRow {
+  id: number;
+  wall_id: number;
+  wall_slug: string;
+  snapshot_id: number;
+  setter_id: number;
+  setter_nickname: string;
+  grade_id: number;
+  grade_label: string;
+  grade_color: string;
+  grade_rank_order: number;
+  parent_problem_id: number | null;
+  name: string;
+  description: string;
+  mode: 'normal' | 'addon';
+  status: 'active' | 'archived';
+  created_at: string;
+  snapshot_version: number;
+  snapshot_filename: string;
+  snapshot_width: number;
+  snapshot_height: number;
+  snapshot_is_active: number;
+  active_snapshot_id: number | null;
+  missing_hold_count: number;
+  send_count: number;
+  try_count: number;
+}
+
+function getFaUser(
+  db: DatabaseSync,
+  problemId: number,
+  setterId: number
+): { id: number; nickname: string; created_at: string } | null {
+  const row = db
+    .prepare(
+      `SELECT a.user_id AS id, u.nickname, a.created_at
+       FROM attempts a
+       JOIN users u ON u.id = a.user_id
+       WHERE a.problem_id = ?
+         AND a.outcome IN ('send', 'flash')
+         AND a.user_id != ?
+       ORDER BY a.created_at ASC, a.id ASC
+       LIMIT 1`
+    )
+    .get(problemId, setterId) as { id: number; nickname: string; created_at: string } | undefined;
+  return row ?? null;
+}
+
+export function getProblemDetail(db: DatabaseSync, problemId: number, currentUserId: number | null) {
+  const row = db
+    .prepare(
+      `SELECT
+         p.id, p.wall_id, w.slug AS wall_slug, p.snapshot_id,
+         p.setter_id, u.nickname AS setter_nickname,
+         p.grade_id, g.label AS grade_label, g.color AS grade_color, g.rank_order AS grade_rank_order,
+         p.parent_problem_id, p.name, p.description, p.mode, p.status, p.created_at,
+         ws.version AS snapshot_version, ws.image_filename AS snapshot_filename,
+         ws.width AS snapshot_width, ws.height AS snapshot_height, ws.is_active AS snapshot_is_active,
+         (SELECT id FROM wall_snapshots WHERE wall_id = p.wall_id AND is_active = 1 LIMIT 1) AS active_snapshot_id,
+         (SELECT COUNT(*) FROM problem_holds ph
+          JOIN wall_holds wh ON wh.id = ph.hold_id
+          WHERE ph.problem_id = p.id
+            AND (wh.status = 'removed' OR p.snapshot_id != COALESCE(
+              (SELECT id FROM wall_snapshots WHERE wall_id = p.wall_id AND is_active = 1 LIMIT 1), -1
+            ))
+         ) AS missing_hold_count,
+         (SELECT COUNT(DISTINCT user_id) FROM attempts WHERE problem_id = p.id AND outcome IN ('send', 'flash')) AS send_count,
+         (SELECT COUNT(*) FROM attempts WHERE problem_id = p.id AND outcome = 'try') AS try_count
+       FROM problems p
+       JOIN walls w ON w.id = p.wall_id
+       JOIN users u ON u.id = p.setter_id
+       JOIN grades g ON g.id = p.grade_id
+       JOIN wall_snapshots ws ON ws.id = p.snapshot_id
+       WHERE p.id = ?`
+    )
+    .get(problemId) as ProblemRow | undefined;
+
+  if (!row) return null;
+
+  const holds = db
+    .prepare(
+      `SELECT
+         ph.hold_id, wh.x, wh.y, wh.radius, wh.status, ph.role, ph.step_order
+       FROM problem_holds ph
+       JOIN wall_holds wh ON wh.id = ph.hold_id
+       WHERE ph.problem_id = ?
+       ORDER BY
+         CASE WHEN ? = 'addon' THEN COALESCE(ph.step_order, 999999) ELSE ph.id END ASC,
+         ph.id ASC`
+    )
+    .all(problemId, row.mode) as Array<{
+    hold_id: number;
+    x: number;
+    y: number;
+    radius: number;
+    status: 'active' | 'removed';
+    role: 'start' | 'hand' | 'foot' | 'top';
+    step_order: number | null;
+  }>;
+
+  const parentProblem = row.parent_problem_id
+    ? ((db
+        .prepare('SELECT id, name FROM problems WHERE id = ?')
+        .get(row.parent_problem_id) as { id: number; name: string } | undefined) ?? null)
+    : null;
+
+  const remixes = db
+    .prepare('SELECT id, name FROM problems WHERE parent_problem_id = ? ORDER BY created_at ASC, id ASC')
+    .all(problemId) as Array<{ id: number; name: string }>;
+
+  const faUser = getFaUser(db, problemId, row.setter_id);
+
+  let myAttempts: { count: number; has_sent: boolean; has_flashed: boolean; outcomes: string[] } | null =
+    null;
+  if (currentUserId !== null) {
+    const mine = db
+      .prepare('SELECT outcome FROM attempts WHERE problem_id = ? AND user_id = ? ORDER BY created_at ASC, id ASC')
+      .all(problemId, currentUserId) as Array<{ outcome: 'try' | 'send' | 'flash' }>;
+    myAttempts = {
+      count: mine.length,
+      has_sent: mine.some((m) => m.outcome === 'send' || m.outcome === 'flash'),
+      has_flashed: mine.some((m) => m.outcome === 'flash'),
+      outcomes: mine.map((m) => m.outcome),
+    };
+  }
+
+  return {
+    id: row.id,
+    wall_id: row.wall_id,
+    wall_slug: row.wall_slug,
+    snapshot_id: row.snapshot_id,
+    name: row.name,
+    description: row.description,
+    mode: row.mode,
+    status: row.status,
+    created_at: row.created_at,
+    setter: { id: row.setter_id, nickname: row.setter_nickname },
+    grade: {
+      id: row.grade_id,
+      label: row.grade_label,
+      color: row.grade_color,
+      rank_order: row.grade_rank_order,
+    },
+    snapshot: {
+      id: row.snapshot_id,
+      version: row.snapshot_version,
+      image_filename: row.snapshot_filename,
+      image_url: `/uploads/${row.snapshot_filename}`,
+      width: row.snapshot_width,
+      height: row.snapshot_height,
+      is_active: Boolean(row.snapshot_is_active),
+    },
+    parent_problem: parentProblem,
+    remixes,
+    holds,
+    missing_hold_count: row.missing_hold_count,
+    is_snapshot_outdated: row.active_snapshot_id !== null && row.snapshot_id !== row.active_snapshot_id,
+    send_count: row.send_count,
+    try_count: row.try_count,
+    fa_user: faUser,
+    my_attempts: myAttempts,
+  };
+}
+
+export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
+  const router = new Hono<AppEnv>();
+
+  router.get('/:slug/problems', optionalAuth(db), (c) => {
+    const slug = c.req.param('slug');
+    const wall = db.prepare('SELECT id FROM walls WHERE slug = ?').get(slug) as
+      | { id: number }
+      | undefined;
+    if (!wall) {
+      return c.json({ error: 'Wall tidak ditemukan' }, 404);
+    }
+
+    const gradeIdParam = c.req.query('grade_id');
+    const modeParam = c.req.query('mode');
+    const unclaimedFaParam = c.req.query('unclaimed_fa');
+    const qParam = c.req.query('q')?.trim() ?? '';
+    const sortParam = c.req.query('sort') ?? 'newest';
+    const statusParam = c.req.query('status') ?? 'active';
+
+    const where: string[] = ['p.wall_id = ?'];
+    const params: Array<string | number> = [wall.id];
+
+    if (statusParam === 'active' || statusParam === 'archived') {
+      where.push('p.status = ?');
+      params.push(statusParam);
+    }
+
+    if (gradeIdParam) {
+      const gid = Number(gradeIdParam);
+      if (Number.isInteger(gid) && gid > 0) {
+        where.push('p.grade_id = ?');
+        params.push(gid);
+      }
+    }
+
+    if (modeParam === 'normal' || modeParam === 'addon') {
+      where.push('p.mode = ?');
+      params.push(modeParam);
+    }
+
+    if (qParam) {
+      where.push('(lower(p.name) LIKE lower(?) OR lower(p.description) LIKE lower(?) OR lower(u.nickname) LIKE lower(?))');
+      const pat = `%${qParam}%`;
+      params.push(pat, pat, pat);
+    }
+
+    let orderBy = 'p.created_at DESC, p.id DESC';
+    if (sortParam === 'sends') {
+      orderBy = 'send_count DESC, p.id DESC';
+    } else if (sortParam === 'grade_asc') {
+      orderBy = 'g.rank_order ASC, p.id DESC';
+    } else if (sortParam === 'grade_desc') {
+      orderBy = 'g.rank_order DESC, p.id DESC';
+    }
+
+    const rows = db
+      .prepare(
+        `SELECT
+           p.id, p.wall_id, w.slug AS wall_slug, p.snapshot_id,
+           p.setter_id, u.nickname AS setter_nickname,
+           p.grade_id, g.label AS grade_label, g.color AS grade_color, g.rank_order AS grade_rank_order,
+           p.parent_problem_id, p.name, p.description, p.mode, p.status, p.created_at,
+           ws.version AS snapshot_version, ws.image_filename AS snapshot_filename,
+           ws.width AS snapshot_width, ws.height AS snapshot_height, ws.is_active AS snapshot_is_active,
+           (SELECT id FROM wall_snapshots WHERE wall_id = p.wall_id AND is_active = 1 LIMIT 1) AS active_snapshot_id,
+           (SELECT COUNT(*) FROM problem_holds ph
+            JOIN wall_holds wh ON wh.id = ph.hold_id
+            WHERE ph.problem_id = p.id
+              AND (wh.status = 'removed' OR p.snapshot_id != COALESCE(
+                (SELECT id FROM wall_snapshots WHERE wall_id = p.wall_id AND is_active = 1 LIMIT 1), -1
+              ))
+           ) AS missing_hold_count,
+           (SELECT COUNT(DISTINCT user_id) FROM attempts WHERE problem_id = p.id AND outcome IN ('send', 'flash')) AS send_count,
+           (SELECT COUNT(*) FROM attempts WHERE problem_id = p.id AND outcome = 'try') AS try_count
+         FROM problems p
+         JOIN walls w ON w.id = p.wall_id
+         JOIN users u ON u.id = p.setter_id
+         JOIN grades g ON g.id = p.grade_id
+         JOIN wall_snapshots ws ON ws.id = p.snapshot_id
+         WHERE ${where.join(' AND ')}
+         ORDER BY ${orderBy}`
+      )
+      .all(...params) as unknown as ProblemRow[];
+
+    let problems = rows.map((row) => {
+      const faUser = getFaUser(db, row.id, row.setter_id);
+      return {
+        id: row.id,
+        wall_id: row.wall_id,
+        wall_slug: row.wall_slug,
+        snapshot_id: row.snapshot_id,
+        parent_problem_id: row.parent_problem_id,
+        name: row.name,
+        description: row.description,
+        mode: row.mode,
+        status: row.status,
+        created_at: row.created_at,
+        setter: { id: row.setter_id, nickname: row.setter_nickname },
+        grade: {
+          id: row.grade_id,
+          label: row.grade_label,
+          color: row.grade_color,
+          rank_order: row.grade_rank_order,
+        },
+        missing_hold_count: row.missing_hold_count,
+        is_snapshot_outdated:
+          row.active_snapshot_id !== null && row.snapshot_id !== row.active_snapshot_id,
+        send_count: row.send_count,
+        try_count: row.try_count,
+        fa_user: faUser,
+      };
+    });
+
+    if (unclaimedFaParam === '1' || unclaimedFaParam === 'true') {
+      problems = problems.filter((p) => p.fa_user === null);
+    }
+
+    return c.json({ problems }, 200);
+  });
+
+  router.post('/:slug/problems', requireAuth(db), async (c) => {
+    const slug = c.req.param('slug');
+    const wall = db.prepare('SELECT id FROM walls WHERE slug = ?').get(slug) as
+      | { id: number }
+      | undefined;
+    if (!wall) {
+      return c.json({ error: 'Wall tidak ditemukan' }, 404);
+    }
+
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Body JSON tidak valid' }, 400);
+    }
+
+    const parsed = createProblemSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Data jalur tidak valid' }, 400);
+    }
+
+    const data = parsed.data;
+    const user = c.get('user')!;
+
+    let targetSnapshotId = data.snapshot_id;
+    if (!targetSnapshotId) {
+      const activeSnap = db
+        .prepare('SELECT id FROM wall_snapshots WHERE wall_id = ? AND is_active = 1 LIMIT 1')
+        .get(wall.id) as { id: number } | undefined;
+      if (!activeSnap) {
+        return c.json({ error: 'Wall belum memiliki foto snapshot aktif' }, 400);
+      }
+      targetSnapshotId = activeSnap.id;
+    } else {
+      const snap = db
+        .prepare('SELECT id FROM wall_snapshots WHERE id = ? AND wall_id = ?')
+        .get(targetSnapshotId, wall.id);
+      if (!snap) {
+        return c.json({ error: 'Snapshot tidak valid untuk wall ini' }, 400);
+      }
+    }
+
+    let targetGradeId = data.grade_id;
+    if (!targetGradeId) {
+      const defGrade = db
+        .prepare('SELECT id FROM grades WHERE wall_id = ? AND is_default = 1 ORDER BY id ASC LIMIT 1')
+        .get(wall.id) as { id: number } | undefined;
+      if (!defGrade) {
+        return c.json({ error: 'Grade default tidak ditemukan' }, 400);
+      }
+      targetGradeId = defGrade.id;
+    } else {
+      const g = db
+        .prepare('SELECT id FROM grades WHERE id = ? AND wall_id = ?')
+        .get(targetGradeId, wall.id);
+      if (!g) {
+        return c.json({ error: 'Grade tidak valid untuk wall ini' }, 400);
+      }
+    }
+
+    if (data.parent_problem_id) {
+      const parent = db
+        .prepare('SELECT id FROM problems WHERE id = ? AND wall_id = ?')
+        .get(data.parent_problem_id, wall.id);
+      if (!parent) {
+        return c.json({ error: 'Jalur induk Remix tidak ditemukan' }, 400);
+      }
+    }
+
+    const holdIds = data.holds.map((h) => h.hold_id);
+    if (new Set(holdIds).size !== holdIds.length) {
+      return c.json({ error: 'Hold duplikat dalam satu jalur tidak diizinkan' }, 400);
+    }
+
+    const hasStart = data.holds.some((h) => h.role === 'start');
+    const hasTop = data.holds.some((h) => h.role === 'top');
+    if (!hasStart || !hasTop) {
+      return c.json({ error: 'Jalur wajib memiliki minimal 1 hold Start dan 1 hold Top' }, 400);
+    }
+
+    if (data.mode === 'addon') {
+      const steps = data.holds.map((h) => h.step_order);
+      if (steps.some((s) => typeof s !== 'number' || !Number.isInteger(s) || s < 1)) {
+        return c.json({ error: 'Mode Add-On wajib menyertakan step_order >= 1 di setiap hold' }, 400);
+      }
+      if (new Set(steps).size !== steps.length) {
+        return c.json({ error: 'step_order pada Mode Add-On harus unik' }, 400);
+      }
+    }
+
+    const placeholders = holdIds.map(() => '?').join(', ');
+    const foundHolds = db
+      .prepare(
+        `SELECT id, status FROM wall_holds WHERE snapshot_id = ? AND id IN (${placeholders})`
+      )
+      .all(targetSnapshotId, ...holdIds) as Array<{ id: number; status: string }>;
+
+    if (foundHolds.length !== holdIds.length) {
+      return c.json({ error: 'Ada hold yang bukan milik snapshot ini atau tidak ditemukan' }, 400);
+    }
+    if (foundHolds.some((h) => h.status === 'removed')) {
+      return c.json({ error: 'Tidak bisa memakai hold yang sudah dilepas' }, 400);
+    }
+
+    let newProblemId: number;
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const insertProb = db
+        .prepare(
+          `INSERT INTO problems
+             (wall_id, snapshot_id, setter_id, grade_id, parent_problem_id, name, description, mode, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')`
+        )
+        .run(
+          wall.id,
+          targetSnapshotId,
+          user.id,
+          targetGradeId,
+          data.parent_problem_id ?? null,
+          data.name,
+          data.description,
+          data.mode
+        );
+      newProblemId = Number(insertProb.lastInsertRowid);
+
+      const insertPH = db.prepare(
+        'INSERT INTO problem_holds (problem_id, hold_id, role, step_order) VALUES (?, ?, ?, ?)'
+      );
+      for (const h of data.holds) {
+        insertPH.run(
+          newProblemId,
+          h.hold_id,
+          h.role,
+          data.mode === 'addon' ? (h.step_order ?? null) : null
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      throw err;
+    }
+
+    const problem = getProblemDetail(db, newProblemId, user.id);
+    return c.json({ problem }, 201);
+  });
+
+  return router;
+}
+
+export function createProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
+  const router = new Hono<AppEnv>();
+
+  router.get('/:id', optionalAuth(db), (c) => {
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: 'ID jalur tidak valid' }, 400);
+    }
+    const user = c.get('user');
+    const problem = getProblemDetail(db, id, user?.id ?? null);
+    if (!problem) {
+      return c.json({ error: 'Jalur tidak ditemukan' }, 404);
+    }
+    return c.json({ problem }, 200);
+  });
+
+  router.patch('/:id', requireAuth(db), async (c) => {
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: 'ID jalur tidak valid' }, 400);
+    }
+
+    const existing = db
+      .prepare('SELECT id, wall_id, setter_id, grade_id, name, description, status FROM problems WHERE id = ?')
+      .get(id) as
+      | {
+          id: number;
+          wall_id: number;
+          setter_id: number;
+          grade_id: number;
+          name: string;
+          description: string;
+          status: 'active' | 'archived';
+        }
+      | undefined;
+
+    if (!existing) {
+      return c.json({ error: 'Jalur tidak ditemukan' }, 404);
+    }
+
+    const user = c.get('user')!;
+    if (existing.setter_id !== user.id && user.role !== 'admin') {
+      return c.json({ error: 'Hanya pembuat jalur atau admin yang bisa mengubah jalur ini' }, 403);
+    }
+
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Body JSON tidak valid' }, 400);
+    }
+
+    const parsed = patchProblemSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Data update jalur tidak valid' }, 400);
+    }
+
+    if (parsed.data.grade_id !== undefined) {
+      const g = db
+        .prepare('SELECT id FROM grades WHERE id = ? AND wall_id = ?')
+        .get(parsed.data.grade_id, existing.wall_id);
+      if (!g) {
+        return c.json({ error: 'Grade tidak valid untuk wall ini' }, 400);
+      }
+    }
+
+    db.prepare(
+      'UPDATE problems SET name = ?, description = ?, grade_id = ?, status = ? WHERE id = ?'
+    ).run(
+      parsed.data.name ?? existing.name,
+      parsed.data.description ?? existing.description,
+      parsed.data.grade_id ?? existing.grade_id,
+      parsed.data.status ?? existing.status,
+      id
+    );
+
+    const problem = getProblemDetail(db, id, user.id);
+    return c.json({ problem }, 200);
+  });
+
+  return router;
+}
