@@ -3,6 +3,7 @@ import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom';
 import { api } from './api.ts';
 import type { AuthUser, WallDetailResponse } from './types.ts';
 import { AuthModal } from './components/AuthModal.tsx';
+import { AdminPage } from './pages/AdminPage.tsx';
 
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -78,7 +79,17 @@ export function App() {
             <Route path="/create" element={<div className="card">Buat Jalur</div>} />
             <Route path="/problems/:id" element={<div className="card">Detail Jalur</div>} />
             <Route path="/leaderboard" element={<div className="card">Papan Peringkat</div>} />
-            <Route path="/admin" element={<div className="card">Panel Admin</div>} />
+            <Route
+              path="/admin"
+              element={
+                <AdminPage
+                  user={user}
+                  wallData={wallData}
+                  onWallUpdated={refreshWall}
+                  onOpenAuth={() => setAuthOpen(true)}
+                />
+              }
+            />
           </Routes>
         </main>
 

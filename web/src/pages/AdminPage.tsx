@@ -1,0 +1,409 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { api, ApiError } from '../api.ts';
+import { WallCanvas } from '../components/WallCanvas.tsx';
+import type { AuthUser, Grade, WallDetailResponse, WallHold } from '../types.ts';
+
+interface AdminPageProps {
+  user: AuthUser | null;
+  wallData: WallDetailResponse | null;
+  onWallUpdated: () => Promise<void>;
+  onOpenAuth: () => void;
+}
+
+export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPageProps) {
+  const [note, setNote] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const [snapshotHolds, setSnapshotHolds] = useState<WallHold[]>([]);
+  const [toolMode, setToolMode] = useState<'add' | 'edit'>('add');
+  const [defaultRadius, setDefaultRadius] = useState(0.028);
+  const [selectedHoldId, setSelectedHoldId] = useState<number | null>(null);
+
+  const [newGradeLabel, setNewGradeLabel] = useState('');
+  const [newGradeColor, setNewGradeColor] = useState('#a855f7');
+  const [newGradeRank, setNewGradeRank] = useState(6);
+
+  const [editingGrade, setEditingGrade] = useState<Grade | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const activeSnapshot = wallData?.active_snapshot ?? null;
+
+  const loadSnapshotHolds = useCallback(async () => {
+    if (!activeSnapshot) {
+      setSnapshotHolds([]);
+      return;
+    }
+    try {
+      const res = await api.getSnapshotHolds(activeSnapshot.id);
+      setSnapshotHolds(res.holds);
+    } catch (err) {
+      if (err instanceof ApiError) setErrorMsg(err.message);
+    }
+  }, [activeSnapshot]);
+
+  useEffect(() => {
+    void loadSnapshotHolds();
+  }, [loadSnapshotHolds]);
+
+  if (!user || user.role !== 'admin') {
+    return (
+      <div className="card stack">
+        <strong>Akses Khusus Admin</strong>
+        <p className="muted" style={{ margin: 0 }}>
+          Panel ini dipakai untuk mengunggah foto wall, menandai posisi hold, dan mengatur grade custom.
+        </p>
+        {!user && (
+          <button type="button" className="btn btn-primary" onClick={onOpenAuth}>
+            Masuk sebagai Admin
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  async function handleUploadSnapshot(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedFile) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setUploading(true);
+    try {
+      const res = await api.uploadSnapshot('xwasi', selectedFile, note);
+      setNote('');
+      setSelectedFile(null);
+      await onWallUpdated();
+      setStatusMsg(`Foto wall v${res.snapshot.version} tersimpan.`);
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal unggah foto');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleCanvasBackgroundClick(coords: { x: number; y: number }) {
+    if (!activeSnapshot || toolMode !== 'add') return;
+    setErrorMsg(null);
+    try {
+      const res = await api.addSnapshotHolds(activeSnapshot.id, [
+        { x: coords.x, y: coords.y, radius: defaultRadius },
+      ]);
+      setSnapshotHolds((prev) => [...prev, ...res.holds]);
+      await onWallUpdated();
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal menambah hold');
+    }
+  }
+
+  async function handleHoldClick(holdId: number) {
+    setSelectedHoldId(holdId);
+    if (toolMode === 'edit') {
+      const target = snapshotHolds.find((h) => h.id === holdId);
+      if (!target) return;
+      const nextStatus = target.status === 'active' ? 'removed' : 'active';
+      try {
+        const res = await api.patchHold(holdId, { status: nextStatus });
+        setSnapshotHolds((prev) => prev.map((h) => (h.id === holdId ? res.hold : h)));
+        await onWallUpdated();
+      } catch (err) {
+        setErrorMsg(err instanceof ApiError ? err.message : 'Gagal ubah status hold');
+      }
+    }
+  }
+
+  const selectedHold = snapshotHolds.find((h) => h.id === selectedHoldId) ?? null;
+
+  async function handleSelectedHoldPatch(patch: { radius?: number; status?: 'active' | 'removed' }) {
+    if (!selectedHold) return;
+    setErrorMsg(null);
+    try {
+      const res = await api.patchHold(selectedHold.id, patch);
+      setSnapshotHolds((prev) => prev.map((h) => (h.id === selectedHold.id ? res.hold : h)));
+      await onWallUpdated();
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal memperbarui hold');
+    }
+  }
+
+  async function handleCreateGrade(e: FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+    try {
+      await api.createGrade('xwasi', {
+        label: newGradeLabel,
+        color: newGradeColor,
+        rank_order: Number(newGradeRank),
+      });
+      setNewGradeLabel('');
+      await onWallUpdated();
+      setStatusMsg('Grade baru ditambahkan.');
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal tambah grade');
+    }
+  }
+
+  async function handleSaveEditingGrade(e: FormEvent) {
+    e.preventDefault();
+    if (!editingGrade) return;
+    setErrorMsg(null);
+    try {
+      await api.patchGrade(editingGrade.id, {
+        label: editingGrade.label,
+        color: editingGrade.color,
+        rank_order: editingGrade.rank_order,
+      });
+      setEditingGrade(null);
+      await onWallUpdated();
+      setStatusMsg('Grade diperbarui.');
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal ubah grade');
+    }
+  }
+
+  async function handleDeleteGrade(gradeId: number) {
+    setErrorMsg(null);
+    try {
+      await api.deleteGrade(gradeId);
+      await onWallUpdated();
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal hapus grade');
+    }
+  }
+
+  return (
+    <div className="stack">
+      {errorMsg && <div className="error-box">{errorMsg}</div>}
+      {statusMsg && <div className="ok-box">{statusMsg}</div>}
+
+      <section className="card stack">
+        <strong>1. Foto Wall (Snapshot Baru)</strong>
+        <form onSubmit={handleUploadSnapshot} className="stack">
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="input"
+            onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+            required
+          />
+          <input
+            type="text"
+            className="input"
+            placeholder="Catatan snapshot (opsional, mis. Reset Des 2026)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <button type="submit" className="btn btn-primary" disabled={uploading || !selectedFile}>
+            {uploading ? 'Mengunggah...' : 'Unggah Foto Wall Baru'}
+          </button>
+        </form>
+      </section>
+
+      <section className="card stack">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <strong>2. Kalibrasi Hold</strong>
+          <span className="muted">
+            {snapshotHolds.filter((h) => h.status === 'active').length} aktif /{' '}
+            {snapshotHolds.filter((h) => h.status === 'removed').length} dilepas
+          </span>
+        </div>
+
+        {!activeSnapshot ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Unggah foto wall dulu sebelum menandai hold.
+          </p>
+        ) : (
+          <>
+            <div className="row-wrap">
+              <button
+                type="button"
+                className={`chip ${toolMode === 'add' ? 'active' : ''}`}
+                onClick={() => setToolMode('add')}
+              >
+                + Tap Foto Tambah Hold
+              </button>
+              <button
+                type="button"
+                className={`chip ${toolMode === 'edit' ? 'active' : ''}`}
+                onClick={() => setToolMode('edit')}
+              >
+                Toggle Dilepas / Aktif
+              </button>
+            </div>
+
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="muted">Radius Hold: {defaultRadius.toFixed(3)}</span>
+              <input
+                type="range"
+                min={0.012}
+                max={0.07}
+                step={0.002}
+                value={defaultRadius}
+                onChange={(e) => setDefaultRadius(Number(e.target.value))}
+              />
+            </label>
+
+            <WallCanvas
+              imageUrl={activeSnapshot.image_url}
+              width={activeSnapshot.width}
+              height={activeSnapshot.height}
+              holds={snapshotHolds}
+              highlightHoldId={selectedHoldId}
+              onBackgroundClick={toolMode === 'add' ? handleCanvasBackgroundClick : undefined}
+              onHoldClick={handleHoldClick}
+            />
+
+            {selectedHold && (
+              <div className="card stack" style={{ background: '#0b1220' }}>
+                <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <span>
+                    Hold #{selectedHold.id} ({selectedHold.status})
+                  </span>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${
+                      selectedHold.status === 'active' ? 'btn-danger' : 'btn-primary'
+                    }`}
+                    onClick={() =>
+                      handleSelectedHoldPatch({
+                        status: selectedHold.status === 'active' ? 'removed' : 'active',
+                      })
+                    }
+                  >
+                    {selectedHold.status === 'active' ? 'Tandai Dilepas' : 'Aktifkan Lagi'}
+                  </button>
+                </div>
+                <label className="stack" style={{ gap: 4 }}>
+                  <span className="muted">Ukuran Hold Terpilih ({selectedHold.radius.toFixed(3)})</span>
+                  <input
+                    type="range"
+                    min={0.012}
+                    max={0.08}
+                    step={0.002}
+                    value={selectedHold.radius}
+                    onChange={(e) =>
+                      void handleSelectedHoldPatch({ radius: Number(e.target.value) })
+                    }
+                  />
+                </label>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="card stack">
+        <strong>3. Grade Custom Wall</strong>
+        <div className="stack">
+          {(wallData?.grades ?? []).map((g) => (
+            <div key={g.id} className="row" style={{ justifyContent: 'space-between' }}>
+              <div className="row">
+                <span
+                  style={{
+                    width: 14,
+                    height: 14,
+                    borderRadius: 999,
+                    background: g.color,
+                    display: 'inline-block',
+                  }}
+                />
+                <span>
+                  #{g.rank_order} {g.label}
+                </span>
+                {g.is_default && <span className="badge">Default</span>}
+              </div>
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setEditingGrade({ ...g })}
+                >
+                  Edit
+                </button>
+                {!g.is_default && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    onClick={() => void handleDeleteGrade(g.id)}
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {editingGrade && (
+          <form onSubmit={handleSaveEditingGrade} className="card stack" style={{ background: '#0b1220' }}>
+            <strong>Edit Grade</strong>
+            <input
+              className="input"
+              value={editingGrade.label}
+              onChange={(e) => setEditingGrade({ ...editingGrade, label: e.target.value })}
+              required
+            />
+            <div className="row">
+              <input
+                type="color"
+                value={editingGrade.color}
+                onChange={(e) => setEditingGrade({ ...editingGrade, color: e.target.value })}
+                style={{ width: 52, height: 44, background: 'transparent', border: 'none' }}
+              />
+              <input
+                type="number"
+                className="input"
+                value={editingGrade.rank_order}
+                onChange={(e) =>
+                  setEditingGrade({ ...editingGrade, rank_order: Number(e.target.value) })
+                }
+              />
+            </div>
+            <div className="row">
+              <button type="submit" className="btn btn-primary btn-sm">
+                Simpan
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setEditingGrade(null)}
+              >
+                Batal
+              </button>
+            </div>
+          </form>
+        )}
+
+        <form onSubmit={handleCreateGrade} className="stack" style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+          <span className="muted">Tambah Grade Baru</span>
+          <div className="row">
+            <input
+              className="input"
+              placeholder="Label (mis. Gila Banget)"
+              value={newGradeLabel}
+              onChange={(e) => setNewGradeLabel(e.target.value)}
+              required
+            />
+            <input
+              type="color"
+              value={newGradeColor}
+              onChange={(e) => setNewGradeColor(e.target.value)}
+              style={{ width: 52, height: 44, background: 'transparent', border: 'none' }}
+            />
+            <input
+              type="number"
+              className="input"
+              style={{ width: 80 }}
+              value={newGradeRank}
+              onChange={(e) => setNewGradeRank(Number(e.target.value))}
+              min={0}
+            />
+          </div>
+          <button type="submit" className="btn btn-primary">
+            Tambah Grade
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}
