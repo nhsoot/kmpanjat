@@ -33,6 +33,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const [newGradeRank, setNewGradeRank] = useState(6);
 
   const [editingGrade, setEditingGrade] = useState<Grade | null>(null);
+  const [adminTab, setAdminTab] = useState<'holds' | 'wall' | 'grades' | 'qr'>('holds');
   const [qrSvg, setQrSvg] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -273,40 +274,95 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
 
   return (
     <div className="stack">
+      <div className="stat-grid">
+        <div className="stat-tile">
+          <div className="stat-label">Snapshot Aktif</div>
+          <div className="stat-val">{activeSnapshot ? `v${activeSnapshot.version}` : '—'}</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-label">Hold Aktif</div>
+          <div className="stat-val" style={{ color: 'var(--primary)' }}>
+            {snapshotHolds.filter((h) => h.status === 'active').length}
+          </div>
+        </div>
+      </div>
+
+      <div className="admin-tabs" role="tablist" aria-label="Menu Admin">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={adminTab === 'holds'}
+          className={`admin-tab-btn ${adminTab === 'holds' ? 'active' : ''}`}
+          onClick={() => setAdminTab('holds')}
+        >
+          Kalibrasi
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={adminTab === 'wall'}
+          className={`admin-tab-btn ${adminTab === 'wall' ? 'active' : ''}`}
+          onClick={() => setAdminTab('wall')}
+        >
+          Foto Wall
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={adminTab === 'grades'}
+          className={`admin-tab-btn ${adminTab === 'grades' ? 'active' : ''}`}
+          onClick={() => setAdminTab('grades')}
+        >
+          Grade
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={adminTab === 'qr'}
+          className={`admin-tab-btn ${adminTab === 'qr' ? 'active' : ''}`}
+          onClick={() => setAdminTab('qr')}
+        >
+          QR
+        </button>
+      </div>
+
       {errorMsg && <div className="error-box">{errorMsg}</div>}
       {statusMsg && <div className="ok-box">{statusMsg}</div>}
 
-      <section className="card stack">
-        <strong>1. Foto Wall (Snapshot Baru)</strong>
-        <form onSubmit={handleUploadSnapshot} className="stack">
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="input"
-            onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-            required
-          />
-          <input
-            type="text"
-            className="input"
-            placeholder="Catatan snapshot (opsional, mis. Reset Des 2026)"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <button type="submit" className="btn btn-primary" disabled={uploading || !selectedFile}>
-            {uploading ? 'Mengunggah...' : 'Unggah Foto Wall Baru'}
-          </button>
-        </form>
-      </section>
+      {adminTab === 'wall' && (
+        <section className="card stack">
+          <strong>Foto Wall (Snapshot Baru)</strong>
+          <form onSubmit={handleUploadSnapshot} className="stack">
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="input"
+              onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+              required
+            />
+            <input
+              type="text"
+              className="input"
+              placeholder="Catatan snapshot (opsional, mis. Reset Des 2026)"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary" disabled={uploading || !selectedFile}>
+              {uploading ? 'Mengunggah...' : 'Unggah Foto Wall Baru'}
+            </button>
+          </form>
+        </section>
+      )}
 
-      <section className="card stack">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <strong>2. Kalibrasi Hold</strong>
-          <span className="muted">
-            {snapshotHolds.filter((h) => h.status === 'active').length} aktif /{' '}
-            {snapshotHolds.filter((h) => h.status === 'removed').length} dilepas
-          </span>
-        </div>
+      {adminTab === 'holds' && (
+        <section className="card stack">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <strong>Kalibrasi Hold</strong>
+            <span className="muted">
+              {snapshotHolds.filter((h) => h.status === 'active').length} aktif /{' '}
+              {snapshotHolds.filter((h) => h.status === 'removed').length} dilepas
+            </span>
+          </div>
 
         {!activeSnapshot ? (
           <p className="muted" style={{ margin: 0 }}>
@@ -410,7 +466,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
             )}
 
             {selectedHold && (
-              <div className="card stack" style={{ background: '#0b1220' }}>
+              <div className="card stack" style={{ background: 'var(--surface-input)' }}>
                 <div className="row" style={{ justifyContent: 'space-between' }}>
                   <span>
                     Hold #{selectedHold.id} ({selectedHold.status})
@@ -472,10 +528,12 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
             )}
           </>
         )}
-      </section>
+        </section>
+      )}
 
-      <section className="card stack">
-        <strong>3. Grade Custom Wall</strong>
+      {adminTab === 'grades' && (
+        <section className="card stack">
+          <strong>Grade Custom Wall</strong>
         <div className="stack">
           {(wallData?.grades ?? []).map((g) => (
             <div key={g.id} className="row" style={{ justifyContent: 'space-between' }}>
@@ -517,7 +575,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
         </div>
 
         {editingGrade && (
-          <form onSubmit={handleSaveEditingGrade} className="card stack" style={{ background: '#0b1220' }}>
+          <form onSubmit={handleSaveEditingGrade} className="card stack" style={{ background: 'var(--surface-input)' }}>
             <strong>Edit Grade</strong>
             <input
               className="input"
@@ -585,10 +643,12 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
             Tambah Grade
           </button>
         </form>
-      </section>
+        </section>
+      )}
 
-      <section className="card stack">
-        <strong>4. QR Code Wall (Cetak Tempel Wall)</strong>
+      {adminTab === 'qr' && (
+        <section className="card stack">
+          <strong>QR Code Wall (Cetak Tempel Wall)</strong>
         <span className="muted">
           Scan QR ini langsung membuka <code>{wallUrl}</code>
         </span>
@@ -650,7 +710,8 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
             Download PNG
           </button>
         </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }

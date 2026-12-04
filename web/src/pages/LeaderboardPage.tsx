@@ -68,7 +68,20 @@ export function LeaderboardPage() {
 
       {tab === 'board' ? (
         <>
-          <div className="row-wrap">
+          <div className="stat-grid">
+            <div className="stat-tile">
+              <div className="stat-label">Pemanjat Aktif</div>
+              <div className="stat-val">{board?.score.length ?? 0}</div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-label">Skor Tertinggi</div>
+              <div className="stat-val" style={{ color: 'var(--primary)' }}>
+                {board?.score[0] ? `${board.score[0].score} pts` : '0 pts'}
+              </div>
+            </div>
+          </div>
+
+          <div className="filter-strip">
             <button
               type="button"
               className={`chip ${period === 'month' ? 'active' : ''}`}
@@ -85,7 +98,7 @@ export function LeaderboardPage() {
             </button>
           </div>
 
-          <div className="row-wrap">
+          <div className="filter-strip">
             {SUB_TABS.map((item) => (
               <button
                 key={item.id}
@@ -111,10 +124,8 @@ export function LeaderboardPage() {
                     className="card row"
                     style={{ justifyContent: 'space-between' }}
                   >
-                    <div className="row">
-                      <span className="badge" style={{ minWidth: 34, justifyContent: 'center' }}>
-                        #{idx + 1}
-                      </span>
+                    <div className="row" style={{ gap: 10 }}>
+                      <span className={`rank-num ${idx === 0 ? 'top' : ''}`}>{idx + 1}</span>
                       <div className="stack" style={{ gap: 2 }}>
                         <strong>{row.nickname}</strong>
                         <span className="muted" style={{ fontSize: '0.78rem' }}>
@@ -138,15 +149,11 @@ export function LeaderboardPage() {
                     className="card row"
                     style={{ justifyContent: 'space-between' }}
                   >
-                    <div className="row">
-                      <span className="badge" style={{ minWidth: 34, justifyContent: 'center' }}>
-                        #{idx + 1}
-                      </span>
+                    <div className="row" style={{ gap: 10 }}>
+                      <span className={`rank-num ${idx === 0 ? 'top' : ''}`}>{idx + 1}</span>
                       <strong>{row.nickname}</strong>
                     </div>
-                    <div className="badge" style={{ borderColor: '#22c55e', color: '#86efac' }}>
-                      {row.fa_count} FA
-                    </div>
+                    <div className="tag-pill tag-fa-done">{row.fa_count} FA</div>
                   </div>
                 ))}
 
@@ -157,15 +164,13 @@ export function LeaderboardPage() {
                     className="card row"
                     style={{ justifyContent: 'space-between' }}
                   >
-                    <div className="row">
-                      <span className="badge" style={{ minWidth: 34, justifyContent: 'center' }}>
-                        #{idx + 1}
-                      </span>
+                    <div className="row" style={{ gap: 10 }}>
+                      <span className={`rank-num ${idx === 0 ? 'top' : ''}`}>{idx + 1}</span>
                       <strong>{row.nickname}</strong>
                     </div>
                     <div
                       className="badge"
-                      style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
+                      style={{ borderColor: 'var(--send-blue)', color: 'var(--send-blue)' }}
                     >
                       {row.sends} send
                     </div>
@@ -179,10 +184,8 @@ export function LeaderboardPage() {
                     className="card row"
                     style={{ justifyContent: 'space-between' }}
                   >
-                    <div className="row">
-                      <span className="badge" style={{ minWidth: 34, justifyContent: 'center' }}>
-                        #{idx + 1}
-                      </span>
+                    <div className="row" style={{ gap: 10 }}>
+                      <span className={`rank-num ${idx === 0 ? 'top' : ''}`}>{idx + 1}</span>
                       <div className="stack" style={{ gap: 2 }}>
                         <strong>{row.nickname}</strong>
                         <span className="muted" style={{ fontSize: '0.78rem' }}>
@@ -190,7 +193,10 @@ export function LeaderboardPage() {
                         </span>
                       </div>
                     </div>
-                    <div className="badge" style={{ borderColor: '#facc15', color: '#fef08a' }}>
+                    <div
+                      className="badge"
+                      style={{ borderColor: 'var(--warning)', color: '#fef08a' }}
+                    >
                       {row.unique_climbers} pemanjat
                     </div>
                   </div>
@@ -204,36 +210,39 @@ export function LeaderboardPage() {
         <div className="card muted">Belum ada percobaan tercatat.</div>
       ) : (
         <div className="stack">
-          {feed.map((item) => (
-            <Link
-              key={item.id}
-              to={`/w/xwasi/p/${item.problem_id}`}
-              className="card stack"
-              style={{ textDecoration: 'none', color: 'inherit', gap: 6 }}
-            >
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <strong>{item.nickname}</strong>
-                <div className="row">
-                  {item.is_fa && (
-                    <span className="badge" style={{ borderColor: '#22c55e', color: '#86efac' }}>
-                      FA
+          {feed.map((item) => {
+            const outcomeStyle =
+              item.outcome === 'flash'
+                ? { background: 'var(--warning)', color: '#030503' }
+                : item.outcome === 'send'
+                  ? { background: 'var(--send-blue)', color: '#030503' }
+                  : undefined;
+            return (
+              <Link key={item.id} to={`/w/xwasi/p/${item.problem_id}`} className="route-card">
+                <div className="route-card-head">
+                  <strong>{item.nickname}</strong>
+                  <div className="row" style={{ gap: 5 }}>
+                    {item.is_fa && <span className="tag-pill tag-fa-done">FA</span>}
+                    <span className="tag-pill tag-mode" style={outcomeStyle}>
+                      {item.outcome.toUpperCase()}
                     </span>
-                  )}
-                  <span className="badge">{item.outcome.toUpperCase()}</span>
+                  </div>
                 </div>
-              </div>
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <span>{item.problem_name}</span>
-                <span
-                  className="badge"
-                  style={{ borderColor: item.grade_color, color: item.grade_color }}
-                >
-                  {item.grade_label}
-                </span>
-              </div>
-              {item.note && <span className="muted">“{item.note}”</span>}
-            </Link>
-          ))}
+                <div className="route-card-foot">
+                  <span style={{ color: 'var(--text)', fontWeight: 600 }}>{item.problem_name}</span>
+                  <span className="grade-pill" style={{ color: item.grade_color }}>
+                    <span className="grade-dot" style={{ background: item.grade_color }} />
+                    {item.grade_label}
+                  </span>
+                </div>
+                {item.note && (
+                  <span className="muted" style={{ fontSize: '0.78rem' }}>
+                    “{item.note}”
+                  </span>
+                )}
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>
