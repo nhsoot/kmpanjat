@@ -35,9 +35,28 @@ describe('app assembly, static fallback, and end-to-end smoke flow', () => {
     const app = createApp({ db, uploadDir, publicDir });
     const res = await app.request('/api/health');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, db: true });
+    expect(await res.json()).toEqual({ ok: true, db: true, wall_count: 1 });
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('x-frame-options')).toBe('DENY');
+  });
+
+  it('returns 400 on malformed percent-encoding and serves PWA manifest & sw.js with proper MIME types', async () => {
+    fs.writeFileSync(path.join(publicDir, 'manifest.webmanifest'), '{"name":"KMPAnjat"}');
+    fs.writeFileSync(path.join(publicDir, 'sw.js'), 'self.addEventListener("install", () => {});');
+
+    const app = createApp({ db, uploadDir, publicDir });
+
+    const badUrl = await app.request('/%E0%A4%A');
+    expect(badUrl.status).toBe(400);
+    expect(await badUrl.json()).toEqual({ error: 'Path tidak valid' });
+
+    const manifestRes = await app.request('/manifest.webmanifest');
+    expect(manifestRes.status).toBe(200);
+    expect(manifestRes.headers.get('content-type')).toContain('application/manifest+json');
+
+    const swRes = await app.request('/sw.js');
+    expect(swRes.status).toBe(200);
+    expect(swRes.headers.get('content-type')).toContain('application/javascript');
   });
 
   it('returns JSON 404 for unknown /api/* paths and SPA HTML for non-API routes', async () => {

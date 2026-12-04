@@ -5,6 +5,7 @@ import { openDatabase } from '../src/db/connection.js';
 import { seedDefaults } from '../src/db/seed.js';
 import { createAuthRoutes } from '../src/routes/auth.js';
 import { requireAdmin } from '../src/middleware/auth.js';
+import { LoginRateLimiter } from '../src/services/auth.js';
 
 describe('auth routes and middleware', () => {
   let db: DatabaseSync;
@@ -194,5 +195,34 @@ describe('auth routes and middleware', () => {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     expect(adminCheck.status).toBe(200);
+  });
+
+  it('sets Secure cookie flag when behind HTTPS proxy (x-forwarded-proto: https) and sweeps stale rate-limiter keys', async () => {
+    const resHttps = await app.request('/api/auth/register', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-proto': 'https',
+      },
+      body: JSON.stringify({ nickname: 'HttpsUser', pin: '4321' }),
+    });
+    expect(resHttps.status).toBe(201);
+    expect(resHttps.headers.get('set-cookie')).toContain('Secure');
+
+    let nowMs = 1_000_000;
+    const store = new Map<string, number[]>();
+    const limiter = new LoginRateLimiter({
+      maxFailures: 10,
+      windowMs: 60_000,
+      now: () => nowMs,
+      store,
+      maxEntries: 50,
+    });
+
+    for (let i = 0; i < 60; i++) {
+      limiter.recordFailure(`10.0.0.${i}`, `user${i}`);
+      nowMs += 2000;
+    }
+    expect(store.size).toBeLessThanOrEqual(50);
   });
 });

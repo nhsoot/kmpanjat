@@ -55,8 +55,8 @@ export function createApp(options: CreateAppOptions): Hono<AppEnv> {
   });
 
   app.get('/api/health', (c) => {
-    db.prepare('SELECT 1').get();
-    return c.json({ ok: true, db: true }, 200);
+    const row = db.prepare('SELECT COUNT(*) AS count FROM walls').get() as { count: number };
+    return c.json({ ok: true, db: true, wall_count: row.count }, 200);
   });
 
   app.route('/api/auth', createAuthRoutes(db));
@@ -94,7 +94,12 @@ export function createApp(options: CreateAppOptions): Hono<AppEnv> {
 
   const resolvedPublicDir = path.resolve(publicDir);
   app.get('*', (c) => {
-    const reqPath = decodeURIComponent(c.req.path);
+    let reqPath: string;
+    try {
+      reqPath = decodeURIComponent(c.req.path);
+    } catch {
+      return c.json({ error: 'Path tidak valid' }, 400);
+    }
     if (reqPath.startsWith('/api/') || reqPath === '/api') {
       return c.json({ error: 'Not found' }, 404);
     }

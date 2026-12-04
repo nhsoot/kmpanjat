@@ -24,10 +24,16 @@ function getClientIp(c: Context): string {
   return '127.0.0.1';
 }
 
+function isHttpsRequest(c: Context): boolean {
+  const proto = c.req.header('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  return proto === 'https' || c.req.url.startsWith('https://');
+}
+
 function setSessionCookie(c: Context, token: string): void {
   setCookie(c, SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'Lax',
+    secure: isHttpsRequest(c),
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
   });
@@ -95,7 +101,7 @@ export function createAuthRoutes(
     if (token) {
       logoutToken(db, token);
     }
-    deleteCookie(c, SESSION_COOKIE_NAME, { path: '/' });
+    deleteCookie(c, SESSION_COOKIE_NAME, { path: '/', secure: isHttpsRequest(c) });
     return c.json({ ok: true }, 200);
   });
 

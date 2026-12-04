@@ -68,6 +68,9 @@ interface ProblemRow {
   missing_hold_count: number;
   send_count: number;
   try_count: number;
+  fa_user_id?: number | null;
+  fa_nickname?: string | null;
+  fa_created_at?: string | null;
 }
 
 function getFaUser(
@@ -261,9 +264,24 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
       orderBy = 'g.rank_order DESC, p.id DESC';
     }
 
+    const queryParams: Array<string | number> = [wall.id, ...params];
     const rows = db
       .prepare(
-        `SELECT
+        `WITH fa_first AS (
+           SELECT
+             a.problem_id,
+             a.user_id,
+             u_fa.nickname,
+             a.created_at,
+             ROW_NUMBER() OVER (PARTITION BY a.problem_id ORDER BY a.created_at ASC, a.id ASC) AS rn
+           FROM attempts a
+           JOIN problems p2 ON p2.id = a.problem_id
+           JOIN users u_fa ON u_fa.id = a.user_id
+           WHERE p2.wall_id = ?
+             AND a.outcome IN ('send', 'flash')
+             AND a.user_id != p2.setter_id
+         )
+         SELECT
            p.id, p.wall_id, w.slug AS wall_slug, p.snapshot_id,
            p.setter_id, u.nickname AS setter_nickname,
            p.grade_id, g.label AS grade_label, g.color AS grade_color, g.rank_order AS grade_rank_order,
@@ -279,19 +297,26 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
               ))
            ) AS missing_hold_count,
            (SELECT COUNT(DISTINCT user_id) FROM attempts WHERE problem_id = p.id AND outcome IN ('send', 'flash')) AS send_count,
-           (SELECT COUNT(*) FROM attempts WHERE problem_id = p.id AND outcome = 'try') AS try_count
+           (SELECT COUNT(*) FROM attempts WHERE problem_id = p.id AND outcome = 'try') AS try_count,
+           fa.user_id AS fa_user_id,
+           fa.nickname AS fa_nickname,
+           fa.created_at AS fa_created_at
          FROM problems p
          JOIN walls w ON w.id = p.wall_id
          JOIN users u ON u.id = p.setter_id
          JOIN grades g ON g.id = p.grade_id
          JOIN wall_snapshots ws ON ws.id = p.snapshot_id
+         LEFT JOIN fa_first fa ON fa.problem_id = p.id AND fa.rn = 1
          WHERE ${where.join(' AND ')}
          ORDER BY ${orderBy}`
       )
-      .all(...params) as unknown as ProblemRow[];
+      .all(...queryParams) as unknown as ProblemRow[];
 
     let problems = rows.map((row) => {
-      const faUser = getFaUser(db, row.id, row.setter_id);
+      const faUser =
+        row.fa_user_id != null && row.fa_nickname != null && row.fa_created_at != null
+          ? { id: row.fa_user_id, nickname: row.fa_nickname, created_at: row.fa_created_at }
+          : null;
       return {
         id: row.id,
         wall_id: row.wall_id,

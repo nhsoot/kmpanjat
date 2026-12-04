@@ -36,17 +36,20 @@ export const loginSchema = z.object({
 export class LoginRateLimiter {
   private readonly maxFailures: number;
   private readonly windowMs: number;
+  private readonly maxEntries: number;
   private readonly now: () => number;
   private readonly store: Map<string, number[]>;
 
   constructor(options?: {
     maxFailures?: number;
     windowMs?: number;
+    maxEntries?: number;
     now?: () => number;
     store?: Map<string, number[]>;
   }) {
     this.maxFailures = options?.maxFailures ?? 10;
     this.windowMs = options?.windowMs ?? 5 * 60 * 1000;
+    this.maxEntries = options?.maxEntries ?? 2000;
     this.now = options?.now ?? (() => Date.now());
     this.store = options?.store ?? new Map();
   }
@@ -66,6 +69,23 @@ export class LoginRateLimiter {
     return entries;
   }
 
+  private sweepStale(): void {
+    const cutoff = this.now() - this.windowMs;
+    for (const [k, list] of this.store.entries()) {
+      const fresh = list.filter((ts) => ts > cutoff);
+      if (fresh.length === 0) {
+        this.store.delete(k);
+      } else {
+        this.store.set(k, fresh);
+      }
+    }
+    while (this.store.size > this.maxEntries) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.store.delete(oldestKey);
+    }
+  }
+
   isBlocked(ip: string, nickname: string): boolean {
     return this.prune(this.key(ip, nickname)).length >= this.maxFailures;
   }
@@ -75,6 +95,9 @@ export class LoginRateLimiter {
     const entries = this.prune(k);
     entries.push(this.now());
     this.store.set(k, entries);
+    if (this.store.size > this.maxEntries) {
+      this.sweepStale();
+    }
   }
 
   clear(ip: string, nickname: string): void {
