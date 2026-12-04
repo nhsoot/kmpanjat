@@ -4,6 +4,8 @@ import { api } from './api.ts';
 import type { AuthUser, WallDetailResponse } from './types.ts';
 import { AuthModal } from './components/AuthModal.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
+import { WallBrowsePage } from './pages/WallBrowsePage.tsx';
+import { ProblemCreatePage } from './pages/ProblemCreatePage.tsx';
 
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -70,13 +72,17 @@ export function App() {
 
         <main className="app-main">
           <Routes>
+            <Route path="/" element={<WallBrowsePage wallData={wallData} />} />
             <Route
-              path="/"
+              path="/create"
               element={
-                <div className="card">Daftar Jalur ({wallData?.wall.name ?? 'XWASI'})</div>
+                <ProblemCreatePage
+                  user={user}
+                  wallData={wallData}
+                  onOpenAuth={() => setAuthOpen(true)}
+                />
               }
             />
-            <Route path="/create" element={<div className="card">Buat Jalur</div>} />
             <Route path="/problems/:id" element={<div className="card">Detail Jalur</div>} />
             <Route path="/leaderboard" element={<div className="card">Papan Peringkat</div>} />
             <Route

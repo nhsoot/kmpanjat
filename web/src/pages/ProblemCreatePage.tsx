@@ -1,0 +1,332 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { api, ApiError } from '../api.ts';
+import { WallCanvas, type CanvasHoldSelection } from '../components/WallCanvas.tsx';
+import type { AuthUser, HoldRole, ProblemMode, WallDetailResponse } from '../types.ts';
+
+interface ProblemCreatePageProps {
+  user: AuthUser | null;
+  wallData: WallDetailResponse | null;
+  onOpenAuth: () => void;
+}
+
+interface DraftHold {
+  hold_id: number;
+  role: HoldRole;
+  step_order: number | null;
+}
+
+const ROLE_OPTIONS: Array<{ role: HoldRole; label: string; color: string }> = [
+  { role: 'start', label: 'Start', color: '#22c55e' },
+  { role: 'hand', label: 'Hand', color: '#38bdf8' },
+  { role: 'foot', label: 'Foot', color: '#facc15' },
+  { role: 'top', label: 'Top', color: '#ec4899' },
+];
+
+export function ProblemCreatePage({ user, wallData, onOpenAuth }: ProblemCreatePageProps) {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const remixIdParam = searchParams.get('remix');
+
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [mode, setMode] = useState<ProblemMode>('normal');
+  const [gradeId, setGradeId] = useState<number | ''>('');
+  const [parentProblemId, setParentProblemId] = useState<number | null>(null);
+  const [remixSourceName, setRemixSourceName] = useState<string | null>(null);
+
+  const [brushRole, setBrushRole] = useState<HoldRole | 'erase'>('start');
+  const [draftHolds, setDraftHolds] = useState<DraftHold[]>([]);
+
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const activeSnapshot = wallData?.active_snapshot ?? null;
+  const wallHolds = wallData?.holds ?? [];
+  const grades = wallData?.grades ?? [];
+
+  useEffect(() => {
+    if (gradeId === '' && grades.length > 0) {
+      const def = grades.find((g) => g.is_default) ?? grades[0];
+      if (def) setGradeId(def.id);
+    }
+  }, [gradeId, grades]);
+
+  useEffect(() => {
+    const rid = remixIdParam ? Number(remixIdParam) : 0;
+    if (!Number.isInteger(rid) || rid <= 0) return;
+
+    const activeIds = new Set(wallHolds.map((h) => h.id));
+    api
+      .getProblem(rid)
+      .then((res) => {
+        const orig = res.problem;
+        setName(`${orig.name} (Remix)`);
+        setDescription(orig.description);
+        setMode(orig.mode);
+        setGradeId(orig.grade.id);
+        setParentProblemId(orig.id);
+        setRemixSourceName(orig.name);
+
+        const copied = orig.holds
+          .filter((h) => h.status === 'active' && activeIds.has(h.hold_id))
+          .map((h, idx) => ({
+            hold_id: h.hold_id,
+            role: h.role,
+            step_order: orig.mode === 'addon' ? (h.step_order ?? idx + 1) : null,
+          }));
+        setDraftHolds(copied);
+      })
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : 'Gagal memuat jalur untuk di-remix');
+      });
+  }, [remixIdParam, wallHolds]);
+
+  const selectionMap = useMemo(() => {
+    const map = new Map<number, CanvasHoldSelection>();
+    for (const h of draftHolds) {
+      map.set(h.hold_id, { role: h.role, step_order: h.step_order });
+    }
+    return map;
+  }, [draftHolds]);
+
+  function handleModeSwitch(nextMode: ProblemMode) {
+    setMode(nextMode);
+    if (nextMode === 'addon') {
+      setDraftHolds((prev) =>
+        prev.map((h, idx) => ({ ...h, step_order: h.step_order ?? idx + 1 }))
+      );
+      if (brushRole === 'erase') setBrushRole('hand');
+    } else {
+      setDraftHolds((prev) => prev.map((h) => ({ ...h, step_order: null })));
+    }
+  }
+
+  function handleHoldTap(holdId: number) {
+    setError(null);
+    setDraftHolds((prev) => {
+      const existingIdx = prev.findIndex((h) => h.hold_id === holdId);
+
+      if (mode === 'addon') {
+        if (existingIdx >= 0) {
+          const filtered = prev.filter((h) => h.hold_id !== holdId);
+          return filtered.map((h, idx) => ({ ...h, step_order: idx + 1 }));
+        }
+        const effectiveRole: HoldRole =
+          brushRole === 'erase' ? (prev.length === 0 ? 'start' : 'hand') : brushRole;
+        return [
+          ...prev,
+          { hold_id: holdId, role: effectiveRole, step_order: prev.length + 1 },
+        ];
+      }
+
+      if (brushRole === 'erase') {
+        return prev.filter((h) => h.hold_id !== holdId);
+      }
+
+      if (existingIdx >= 0) {
+        if (prev[existingIdx]!.role === brushRole) {
+          return prev.filter((h) => h.hold_id !== holdId);
+        }
+        return prev.map((h) => (h.hold_id === holdId ? { ...h, role: brushRole } : h));
+      }
+
+      return [...prev, { hold_id: holdId, role: brushRole, step_order: null }];
+    });
+  }
+
+  function handleUndo() {
+    setDraftHolds((prev) => prev.slice(0, -1));
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!user) {
+      onOpenAuth();
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      const res = await api.createProblem('xwasi', {
+        name,
+        description,
+        grade_id: gradeId === '' ? undefined : gradeId,
+        snapshot_id: activeSnapshot?.id,
+        parent_problem_id: parentProblemId,
+        mode,
+        holds: draftHolds,
+      });
+      navigate(`/problems/${res.problem.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Gagal menyimpan jalur');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!activeSnapshot || wallHolds.length === 0) {
+    return (
+      <div className="card stack">
+        <strong>Wall Belum Siap</strong>
+        <p className="muted" style={{ margin: 0 }}>
+          Admin perlu mengunggah foto wall dan menandai hold sebelum pemanjat bisa membuat jalur.
+        </p>
+      </div>
+    );
+  }
+
+  const startCount = draftHolds.filter((h) => h.role === 'start').length;
+  const topCount = draftHolds.filter((h) => h.role === 'top').length;
+
+  return (
+    <form onSubmit={handleSubmit} className="stack">
+      {!user && (
+        <div className="warn-box row" style={{ justifyContent: 'space-between' }}>
+          <span>Masuk dulu agar bisa menyimpan jalur.</span>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
+            Masuk
+          </button>
+        </div>
+      )}
+
+      {remixSourceName && (
+        <div className="ok-box">
+          Remix dari jalur <strong>{remixSourceName}</strong> (hold aktif disalin)
+        </div>
+      )}
+
+      <div className="card stack">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <strong>Mode Jalur</strong>
+          <div className="row">
+            <button
+              type="button"
+              className={`chip ${mode === 'normal' ? 'active' : ''}`}
+              onClick={() => handleModeSwitch('normal')}
+            >
+              Normal
+            </button>
+            <button
+              type="button"
+              className={`chip ${mode === 'addon' ? 'active' : ''}`}
+              onClick={() => handleModeSwitch('addon')}
+            >
+              Add-On (Berurut)
+            </button>
+          </div>
+        </div>
+
+        <div className="row-wrap">
+          {ROLE_OPTIONS.map((opt) => (
+            <button
+              key={opt.role}
+              type="button"
+              className={`chip ${brushRole === opt.role ? 'active' : ''}`}
+              style={
+                brushRole === opt.role
+                  ? { background: opt.color, borderColor: opt.color, color: '#020617' }
+                  : { borderColor: opt.color }
+              }
+              onClick={() => setBrushRole(opt.role)}
+            >
+              {opt.label}
+            </button>
+          ))}
+          {mode === 'normal' && (
+            <button
+              type="button"
+              className={`chip ${brushRole === 'erase' ? 'active' : ''}`}
+              onClick={() => setBrushRole('erase')}
+            >
+              Hapus
+            </button>
+          )}
+        </div>
+
+        <WallCanvas
+          imageUrl={activeSnapshot.image_url}
+          width={activeSnapshot.width}
+          height={activeSnapshot.height}
+          holds={wallHolds}
+          selectedHolds={selectionMap}
+          onHoldClick={handleHoldTap}
+        />
+
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span className="muted">
+            Dipilih: {draftHolds.length} hold (Start {startCount}, Top {topCount})
+          </span>
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={handleUndo}
+              disabled={draftHolds.length === 0}
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setDraftHolds([])}
+              disabled={draftHolds.length === 0}
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="card stack">
+        <label className="stack" style={{ gap: 4 }}>
+          <span className="muted">Nama Jalur</span>
+          <input
+            className="input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Mis. Crimp Pagi"
+            required
+            maxLength={80}
+          />
+        </label>
+
+        <label className="stack" style={{ gap: 4 }}>
+          <span className="muted">Grade</span>
+          <select
+            className="select"
+            value={gradeId}
+            onChange={(e) => setGradeId(Number(e.target.value))}
+          >
+            {grades.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="stack" style={{ gap: 4 }}>
+          <span className="muted">Catatan / Beta (opsional)</span>
+          <textarea
+            className="textarea"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Heel hook di kiri, lalu dyno ke top..."
+            maxLength={500}
+          />
+        </label>
+
+        {error && <div className="error-box">{error}</div>}
+
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={saving || draftHolds.length < 2 || startCount < 1 || topCount < 1}
+        >
+          {saving ? 'Menyimpan...' : 'Simpan Jalur'}
+        </button>
+      </div>
+    </form>
+  );
+}
