@@ -50,23 +50,40 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
 
   return (
     <div className="stack">
-      <div className="card stack">
-        <input
-          type="search"
-          className="input"
-          placeholder="Cari nama jalur atau setter..."
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
+      <div className="stack" style={{ gap: 8 }}>
+        <div className="search-wrap">
+          <svg
+            className="search-icon"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            type="search"
+            className="input search-input"
+            placeholder="Cari nama jalur atau setter..."
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
 
-        <div className="row-wrap">
+        <div className="filter-strip">
           <select
-            className="select"
-            style={{ flex: 1, minWidth: 130 }}
+            className="filter-select"
+            aria-label="Filter Grade"
             value={gradeId}
             onChange={(e) => setGradeId(e.target.value ? Number(e.target.value) : '')}
           >
-            <option value="">Semua Grade</option>
+            <option value="">Grade: Semua</option>
             {(wallData?.grades ?? []).map((g) => (
               <option key={g.id} value={g.id}>
                 {g.label}
@@ -75,42 +92,30 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
           </select>
 
           <select
-            className="select"
-            style={{ flex: 1, minWidth: 120 }}
+            className="filter-select"
+            aria-label="Filter Mode"
+            value={mode}
+            onChange={(e) => setMode(e.target.value as ProblemMode | '')}
+          >
+            <option value="">Mode: Semua</option>
+            <option value="normal">Normal</option>
+            <option value="addon">Add-On</option>
+          </select>
+
+          <select
+            className="filter-select"
+            aria-label="Urutkan"
             value={sort}
             onChange={(e) =>
               setSort(e.target.value as 'newest' | 'sends' | 'grade_asc' | 'grade_desc')
             }
           >
             <option value="newest">Terbaru</option>
-            <option value="sends">Paling Banyak Send</option>
+            <option value="sends">Terbanyak Send</option>
             <option value="grade_asc">Termudah</option>
             <option value="grade_desc">Tersulit</option>
           </select>
-        </div>
 
-        <div className="row-wrap">
-          <button
-            type="button"
-            className={`chip ${mode === '' ? 'active' : ''}`}
-            onClick={() => setMode('')}
-          >
-            Semua Mode
-          </button>
-          <button
-            type="button"
-            className={`chip ${mode === 'normal' ? 'active' : ''}`}
-            onClick={() => setMode(mode === 'normal' ? '' : 'normal')}
-          >
-            Normal
-          </button>
-          <button
-            type="button"
-            className={`chip ${mode === 'addon' ? 'active' : ''}`}
-            onClick={() => setMode(mode === 'addon' ? '' : 'addon')}
-          >
-            Add-On
-          </button>
           <button
             type="button"
             className={`chip ${unclaimedFa ? 'active' : ''}`}
@@ -119,6 +124,13 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
             Belum FA
           </button>
         </div>
+      </div>
+
+      <div className="row" style={{ justifyContent: 'space-between', paddingInline: 2 }}>
+        <strong style={{ fontSize: '0.98rem' }}>Jalur</strong>
+        <span className="muted" style={{ fontSize: '0.78rem' }}>
+          {loading ? '...' : `${problems.length} jalur`}
+        </span>
       </div>
 
       {error && <div className="error-box">{error}</div>}
@@ -135,43 +147,33 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
       ) : (
         <div className="stack">
           {problems.map((p) => (
-            <Link
-              key={p.id}
-              to={`/w/xwasi/p/${p.id}`}
-              className="card stack"
-              style={{ textDecoration: 'none', color: 'inherit', gap: 6 }}
-            >
-              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <strong style={{ fontSize: '1rem' }}>{p.name}</strong>
-                <span
-                  className="badge"
-                  style={{
-                    borderColor: p.grade.color,
-                    color: p.grade.color,
-                  }}
-                >
-                  {p.grade.label}
-                </span>
+            <Link key={p.id} to={`/w/xwasi/p/${p.id}`} className="route-card">
+              <div className="route-card-head">
+                <span className="route-card-title">{p.name}</span>
+                <div className="row" style={{ gap: 5, flexShrink: 0 }}>
+                  {p.mode === 'addon' && <span className="tag-pill tag-mode">Add-On</span>}
+                  {p.fa_user ? (
+                    <span className="tag-pill tag-fa-done">FA: {p.fa_user.nickname}</span>
+                  ) : (
+                    <span className="tag-pill tag-fa-open">FA Terbuka</span>
+                  )}
+                </div>
               </div>
 
-              <div className="row-wrap">
-                <span className="muted">Setter: {p.setter.nickname}</span>
-                <span className="badge">{p.send_count} send</span>
-                {p.mode === 'addon' && <span className="badge">Add-On</span>}
-                {p.fa_user ? (
-                  <span className="badge" style={{ borderColor: '#22c55e', color: '#86efac' }}>
-                    FA: {p.fa_user.nickname}
+              <div className="route-card-foot">
+                <div className="row" style={{ gap: 8 }}>
+                  <span className="grade-pill" style={{ color: p.grade.color }}>
+                    <span className="grade-dot" style={{ background: p.grade.color }} />
+                    {p.grade.label}
                   </span>
-                ) : (
-                  <span className="badge" style={{ borderColor: '#facc15', color: '#fef08a' }}>
-                    FA Terbuka
-                  </span>
-                )}
-                {p.missing_hold_count > 0 && (
-                  <span className="badge" style={{ borderColor: '#ef4444', color: '#fecaca' }}>
-                    ⚠ {p.missing_hold_count} hold berubah
-                  </span>
-                )}
+                  <span>• {p.setter.nickname}</span>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  {p.missing_hold_count > 0 && (
+                    <span className="tag-pill tag-warn">⚠ {p.missing_hold_count} hold</span>
+                  )}
+                  <span style={{ fontWeight: 600, color: 'var(--text)' }}>{p.send_count} Send</span>
+                </div>
               </div>
             </Link>
           ))}
