@@ -12,6 +12,8 @@ export interface DetectedHoldCandidate {
   x: number;
   y: number;
   radius: number;
+  rx: number;
+  ry: number;
 }
 
 export interface ExistingHoldPoint {
@@ -143,9 +145,12 @@ export function parseAndFilterDetections(
     const bwPx = (boxW / 1000) * safeW;
     const bhPx = (boxH / 1000) * safeH;
     const avgDimPx = (bwPx + bhPx) / 2;
-    const radius = round4(clamp((avgDimPx * 0.45) / safeW, 0.012, 0.075));
+    const radius = round4(clamp((avgDimPx * 0.48) / safeW, 0.012, 0.08));
+    // Half-axes normalized to width (rx) and height (ry), +4% pad so corners fit cleanly
+    const rx = round4(clamp((boxW / 2000) * 1.04, 0.01, 0.2));
+    const ry = round4(clamp((boxH / 2000) * 1.04, 0.008, 0.2));
 
-    rawCandidates.push({ x, y, radius });
+    rawCandidates.push({ x, y, radius, rx, ry });
   }
 
   const distNorm = (a: { x: number; y: number }, b: { x: number; y: number }) =>

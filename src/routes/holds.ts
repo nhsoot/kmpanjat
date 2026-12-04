@@ -20,6 +20,8 @@ const holdItemSchema = z.object({
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
   radius: z.number().gt(0).max(0.25),
+  rx: z.number().gt(0).max(0.25).nullable().optional(),
+  ry: z.number().gt(0).max(0.25).nullable().optional(),
   led_index: z.number().int().min(0).nullable().optional(),
 });
 
@@ -28,6 +30,8 @@ const patchHoldSchema = z
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
     radius: z.number().gt(0).max(0.25).optional(),
+    rx: z.number().gt(0).max(0.25).nullable().optional(),
+    ry: z.number().gt(0).max(0.25).nullable().optional(),
     status: z.enum(['active', 'removed']).optional(),
     led_index: z.number().int().min(0).nullable().optional(),
   })
@@ -54,7 +58,7 @@ export function createSnapshotHoldsRoutes(
 
     const holds = db
       .prepare(
-        `SELECT id, snapshot_id, x, y, radius, status, led_index, created_at
+        `SELECT id, snapshot_id, x, y, radius, rx, ry, status, led_index, created_at
          FROM wall_holds
          WHERE snapshot_id = ?
          ORDER BY id ASC`
@@ -96,8 +100,8 @@ export function createSnapshotHoldsRoutes(
 
     const insertedIds: number[] = [];
     const insertStmt = db.prepare(
-      `INSERT INTO wall_holds (snapshot_id, x, y, radius, status, led_index)
-       VALUES (?, ?, ?, ?, 'active', ?)`
+      `INSERT INTO wall_holds (snapshot_id, x, y, radius, rx, ry, status, led_index)
+       VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`
     );
 
     try {
@@ -108,6 +112,8 @@ export function createSnapshotHoldsRoutes(
           item.x,
           item.y,
           item.radius,
+          item.rx ?? null,
+          item.ry ?? null,
           item.led_index ?? null
         );
         insertedIds.push(Number(res.lastInsertRowid));
@@ -125,12 +131,57 @@ export function createSnapshotHoldsRoutes(
     const placeholders = insertedIds.map(() => '?').join(', ');
     const holds = db
       .prepare(
-        `SELECT id, snapshot_id, x, y, radius, status, led_index, created_at
+        `SELECT id, snapshot_id, x, y, radius, rx, ry, status, led_index, created_at
          FROM wall_holds WHERE id IN (${placeholders}) ORDER BY id ASC`
       )
       .all(...insertedIds);
 
     return c.json({ holds }, 201);
+  });
+
+  router.delete('/:snapshotId/holds', requireAdmin(db), (c) => {
+    const snapshotId = Number(c.req.param('snapshotId'));
+    if (!Number.isInteger(snapshotId) || snapshotId <= 0) {
+      return c.json({ error: 'snapshotId tidak valid' }, 400);
+    }
+
+    const snapshot = db.prepare('SELECT id FROM wall_snapshots WHERE id = ?').get(snapshotId) as
+      | { id: number }
+      | undefined;
+    if (!snapshot) {
+      return c.json({ error: 'Snapshot tidak ditemukan' }, 404);
+    }
+
+    const usedInProblems = db
+      .prepare(
+        `SELECT COUNT(*) AS count
+         FROM problem_holds ph
+         JOIN wall_holds wh ON wh.id = ph.hold_id
+         WHERE wh.snapshot_id = ?`
+      )
+      .get(snapshotId) as { count: number };
+
+    const usedInAttempts = db
+      .prepare(
+        `SELECT COUNT(*) AS count
+         FROM attempts a
+         JOIN wall_holds wh ON wh.id = a.fell_hold_id
+         WHERE wh.snapshot_id = ?`
+      )
+      .get(snapshotId) as { count: number };
+
+    if (usedInProblems.count > 0 || usedInAttempts.count > 0) {
+      return c.json(
+        {
+          error:
+            'Hold pada snapshot ini sudah dipakai oleh jalur/log percobaan. Gunakan Toggle Dilepas untuk menonaktifkan hold.',
+        },
+        409
+      );
+    }
+
+    const res = db.prepare('DELETE FROM wall_holds WHERE snapshot_id = ?').run(snapshotId);
+    return c.json({ ok: true, deleted: Number(res.changes) }, 200);
   });
 
   router.post('/:snapshotId/detect-holds', requireAdmin(db), async (c) => {
@@ -196,9 +247,18 @@ export function createHoldRoutes(db: DatabaseSync): Hono<AppEnv> {
     }
 
     const existing = db
-      .prepare('SELECT id, x, y, radius, status, led_index FROM wall_holds WHERE id = ?')
+      .prepare('SELECT id, x, y, radius, rx, ry, status, led_index FROM wall_holds WHERE id = ?')
       .get(holdId) as
-      | { id: number; x: number; y: number; radius: number; status: string; led_index: number | null }
+      | {
+          id: number;
+          x: number;
+          y: number;
+          radius: number;
+          rx: number | null;
+          ry: number | null;
+          status: string;
+          led_index: number | null;
+        }
       | undefined;
 
     if (!existing) {
@@ -220,17 +280,19 @@ export function createHoldRoutes(db: DatabaseSync): Hono<AppEnv> {
     const nextX = parsed.data.x ?? existing.x;
     const nextY = parsed.data.y ?? existing.y;
     const nextRadius = parsed.data.radius ?? existing.radius;
+    const nextRx = parsed.data.rx !== undefined ? parsed.data.rx : existing.rx;
+    const nextRy = parsed.data.ry !== undefined ? parsed.data.ry : existing.ry;
     const nextStatus = parsed.data.status ?? existing.status;
     const nextLed =
       parsed.data.led_index !== undefined ? parsed.data.led_index : existing.led_index;
 
     db.prepare(
-      'UPDATE wall_holds SET x = ?, y = ?, radius = ?, status = ?, led_index = ? WHERE id = ?'
-    ).run(nextX, nextY, nextRadius, nextStatus, nextLed, holdId);
+      'UPDATE wall_holds SET x = ?, y = ?, radius = ?, rx = ?, ry = ?, status = ?, led_index = ? WHERE id = ?'
+    ).run(nextX, nextY, nextRadius, nextRx, nextRy, nextStatus, nextLed, holdId);
 
     const hold = db
       .prepare(
-        'SELECT id, snapshot_id, x, y, radius, status, led_index, created_at FROM wall_holds WHERE id = ?'
+        'SELECT id, snapshot_id, x, y, radius, rx, ry, status, led_index, created_at FROM wall_holds WHERE id = ?'
       )
       .get(holdId);
 

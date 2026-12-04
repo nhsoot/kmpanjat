@@ -7,6 +7,8 @@ export interface CanvasHoldItem {
   x: number;
   y: number;
   radius: number;
+  rx?: number | null;
+  ry?: number | null;
   status: 'active' | 'removed';
 }
 
@@ -19,6 +21,8 @@ export interface StagedHoldItem {
   x: number;
   y: number;
   radius: number;
+  rx?: number | null;
+  ry?: number | null;
 }
 
 interface WallCanvasProps {
@@ -266,6 +270,8 @@ export function WallCanvas({
             const cx = hold.x * vw;
             const cy = hold.y * vh;
             const r = Math.max(hold.radius * vw, 10);
+            const rx = hold.rx != null ? Math.max(hold.rx * vw, 9) : r;
+            const ry = hold.ry != null ? Math.max(hold.ry * vh, 9) : r;
             const sel = selectedHolds?.get(hold.id);
             const isRemoved = hold.status === 'removed';
             const isHighlighted = highlightHoldId === hold.id;
@@ -312,21 +318,29 @@ export function WallCanvas({
                 }}
                 style={{ cursor: onHoldClick ? 'pointer' : 'inherit' }}
               >
-                <circle cx={cx} cy={cy} r={Math.max(r * 1.5, 25)} fill="transparent" />
+                <ellipse
+                  cx={cx}
+                  cy={cy}
+                  rx={Math.max(rx * 1.45, 24)}
+                  ry={Math.max(ry * 1.45, 24)}
+                  fill="transparent"
+                />
                 {hasDoubleRing && (
-                  <circle
+                  <ellipse
                     cx={cx}
                     cy={cy}
-                    r={r + 6}
+                    rx={rx + 6}
+                    ry={ry + 6}
                     fill="none"
                     stroke={ROLE_COLORS[sel.role]}
                     strokeWidth={3}
                   />
                 )}
-                <circle
+                <ellipse
                   cx={cx}
                   cy={cy}
-                  r={r}
+                  rx={rx}
+                  ry={ry}
                   fill={fill}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
@@ -336,19 +350,19 @@ export function WallCanvas({
                 {isRemoved && (
                   <>
                     <line
-                      x1={cx - r * 0.45}
-                      y1={cy - r * 0.45}
-                      x2={cx + r * 0.45}
-                      y2={cy + r * 0.45}
+                      x1={cx - rx * 0.45}
+                      y1={cy - ry * 0.45}
+                      x2={cx + rx * 0.45}
+                      y2={cy + ry * 0.45}
                       stroke="#ef4444"
                       strokeWidth={4}
                       strokeLinecap="round"
                     />
                     <line
-                      x1={cx + r * 0.45}
-                      y1={cy - r * 0.45}
-                      x2={cx - r * 0.45}
-                      y2={cy + r * 0.45}
+                      x1={cx + rx * 0.45}
+                      y1={cy - ry * 0.45}
+                      x2={cx - rx * 0.45}
+                      y2={cy + ry * 0.45}
                       stroke="#ef4444"
                       strokeWidth={4}
                       strokeLinecap="round"
@@ -359,7 +373,7 @@ export function WallCanvas({
                 {sel && !isRemoved && sel.role === 'start' && !sel.step_order && (
                   <text
                     x={cx}
-                    y={cy - r - 8}
+                    y={cy - ry - 8}
                     textAnchor="middle"
                     fill="#22c55e"
                     fontSize="18"
@@ -375,7 +389,7 @@ export function WallCanvas({
                 {sel && !isRemoved && sel.role === 'top' && !sel.step_order && (
                   <text
                     x={cx}
-                    y={cy - r - 8}
+                    y={cy - ry - 8}
                     textAnchor="middle"
                     fill="#ef4444"
                     fontSize="18"
@@ -391,16 +405,16 @@ export function WallCanvas({
                 {sel?.step_order && (
                   <g>
                     <circle
-                      cx={cx + r * 0.65}
-                      cy={cy - r * 0.65}
+                      cx={cx + rx * 0.65}
+                      cy={cy - ry * 0.65}
                       r={14}
                       fill="#0f172a"
                       stroke={ROLE_COLORS[sel.role]}
                       strokeWidth={3}
                     />
                     <text
-                      x={cx + r * 0.65}
-                      y={cy - r * 0.65 + 5}
+                      x={cx + rx * 0.65}
+                      y={cy - ry * 0.65 + 5}
                       textAnchor="middle"
                       fill="#f8fafc"
                       fontSize="15"
@@ -418,6 +432,8 @@ export function WallCanvas({
             const cx = hold.x * vw;
             const cy = hold.y * vh;
             const r = Math.max(hold.radius * vw, 10);
+            const rx = hold.rx != null ? Math.max(hold.rx * vw, 9) : r;
+            const ry = hold.ry != null ? Math.max(hold.ry * vh, 9) : r;
             return (
               <g
                 key={`staged-${idx}`}
@@ -430,11 +446,18 @@ export function WallCanvas({
                 }}
                 style={{ cursor: onStagedHoldClick ? 'pointer' : 'inherit' }}
               >
-                <circle cx={cx} cy={cy} r={Math.max(r * 1.4, 22)} fill="transparent" />
-                <circle
+                <ellipse
                   cx={cx}
                   cy={cy}
-                  r={r}
+                  rx={Math.max(rx * 1.4, 22)}
+                  ry={Math.max(ry * 1.4, 22)}
+                  fill="transparent"
+                />
+                <ellipse
+                  cx={cx}
+                  cy={cy}
+                  rx={rx}
+                  ry={ry}
                   fill="rgba(56, 189, 248, 0.25)"
                   stroke="#38bdf8"
                   strokeWidth={4}

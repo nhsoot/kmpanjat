@@ -17,9 +17,12 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const [uploading, setUploading] = useState(false);
 
   const [snapshotHolds, setSnapshotHolds] = useState<WallHold[]>([]);
-  const [stagedHolds, setStagedHolds] = useState<Array<{ x: number; y: number; radius: number }>>([]);
+  const [stagedHolds, setStagedHolds] = useState<
+    Array<{ x: number; y: number; radius: number; rx?: number | null; ry?: number | null }>
+  >([]);
   const [savingStaged, setSavingStaged] = useState(false);
   const [detecting, setDetecting] = useState(false);
+  const [resettingHolds, setResettingHolds] = useState(false);
   const [toolMode, setToolMode] = useState<'add' | 'edit'>('add');
   const [defaultRadius, setDefaultRadius] = useState(0.028);
   const [selectedHoldId, setSelectedHoldId] = useState<number | null>(null);
@@ -182,7 +185,12 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     }
   }
 
-  async function handleSelectedHoldPatch(patch: { radius?: number; status?: 'active' | 'removed' }) {
+  async function handleSelectedHoldPatch(patch: {
+    radius?: number;
+    rx?: number | null;
+    ry?: number | null;
+    status?: 'active' | 'removed';
+  }) {
     if (!selectedHold) return;
     setErrorMsg(null);
     try {
@@ -191,6 +199,30 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       await onWallUpdated();
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : 'Gagal memperbarui hold');
+    }
+  }
+
+  async function handleResetSnapshotHolds() {
+    if (!activeSnapshot || resettingHolds) return;
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`Hapus semua ${snapshotHolds.length} hold di snapshot ini?`)
+    ) {
+      return;
+    }
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setResettingHolds(true);
+    try {
+      const res = await api.deleteSnapshotHolds(activeSnapshot.id);
+      setSnapshotHolds([]);
+      setSelectedHoldId(null);
+      await onWallUpdated();
+      setStatusMsg(`${res.deleted} hold dihapus. Sekarang bisa jalankan Auto-Deteksi Hold ulang.`);
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal mereset hold');
+    } finally {
+      setResettingHolds(false);
     }
   }
 
@@ -301,10 +333,20 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                 type="button"
                 className="btn btn-primary btn-sm"
                 onClick={() => void handleAutoDetectHolds()}
-                disabled={detecting || savingStaged}
+                disabled={detecting || savingStaged || resettingHolds}
               >
-                {detecting ? 'Mendeteksi (~20 dtk)...' : 'Auto-Deteksi Hold'}
+                {detecting ? 'Mendeteksi (~15 dtk)...' : 'Auto-Deteksi Hold'}
               </button>
+              {snapshotHolds.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => void handleResetSnapshotHolds()}
+                  disabled={detecting || savingStaged || resettingHolds}
+                >
+                  {resettingHolds ? 'Mereset...' : 'Reset Hold'}
+                </button>
+              )}
             </div>
 
             <label className="stack" style={{ gap: 4 }}>
@@ -398,12 +440,30 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                     onChange={(e) => setPendingRadius(Number(e.target.value))}
                     onPointerUp={() => {
                       if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
-                        void handleSelectedHoldPatch({ radius: pendingRadius });
+                        const scale = selectedHold.radius > 0 ? pendingRadius / selectedHold.radius : 1;
+                        void handleSelectedHoldPatch({
+                          radius: pendingRadius,
+                          ...(selectedHold.rx != null
+                            ? { rx: Math.min(0.24, Math.max(0.006, selectedHold.rx * scale)) }
+                            : {}),
+                          ...(selectedHold.ry != null
+                            ? { ry: Math.min(0.24, Math.max(0.006, selectedHold.ry * scale)) }
+                            : {}),
+                        });
                       }
                     }}
                     onKeyUp={() => {
                       if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
-                        void handleSelectedHoldPatch({ radius: pendingRadius });
+                        const scale = selectedHold.radius > 0 ? pendingRadius / selectedHold.radius : 1;
+                        void handleSelectedHoldPatch({
+                          radius: pendingRadius,
+                          ...(selectedHold.rx != null
+                            ? { rx: Math.min(0.24, Math.max(0.006, selectedHold.rx * scale)) }
+                            : {}),
+                          ...(selectedHold.ry != null
+                            ? { ry: Math.min(0.24, Math.max(0.006, selectedHold.ry * scale)) }
+                            : {}),
+                        });
                       }
                     }}
                   />

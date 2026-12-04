@@ -88,14 +88,72 @@ describe('wall holds catalog and custom grades routes', () => {
       },
       body: JSON.stringify({
         holds: [
-          { x: 0.5, y: 0.5, radius: 0.025 },
+          { x: 0.5, y: 0.5, radius: 0.025, rx: 0.04, ry: 0.015 },
           { x: 0.8, y: 0.2, radius: 0.04 },
         ],
       }),
     });
     expect(batch.status).toBe(201);
-    const batchBody = (await batch.json()) as { holds: Array<{ id: number }> };
+    const batchBody = (await batch.json()) as {
+      holds: Array<{ id: number; rx: number | null; ry: number | null }>;
+    };
     expect(batchBody.holds).toHaveLength(2);
+    expect(batchBody.holds[0]?.rx).toBeCloseTo(0.04);
+    expect(batchBody.holds[0]?.ry).toBeCloseTo(0.015);
+    expect(batchBody.holds[1]?.rx).toBeNull();
+  });
+
+  it('allows admin to delete unused snapshot holds and refuses with 409 when referenced by a problem', async () => {
+    const addRes = await app.request(`/api/snapshots/${snapshotId}/holds`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ x: 0.25, y: 0.75, radius: 0.03 }),
+    });
+    const holdId = ((await addRes.json()) as { holds: Array<{ id: number }> }).holds[0]!.id;
+
+    // Delete succeeds while unused
+    const delOk = await app.request(`/api/snapshots/${snapshotId}/holds`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(delOk.status).toBe(200);
+    expect(((await delOk.json()) as { deleted: number }).deleted).toBe(1);
+
+    // Re-add and reference from a problem -> DELETE must return 409
+    const addRes2 = await app.request(`/api/snapshots/${snapshotId}/holds`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ x: 0.25, y: 0.75, radius: 0.03 }),
+    });
+    const holdId2 = ((await addRes2.json()) as { holds: Array<{ id: number }> }).holds[0]!.id;
+    const wall = db.prepare("SELECT id FROM walls WHERE slug = 'xwasi'").get() as { id: number };
+    const grade = db.prepare('SELECT id FROM grades WHERE wall_id = ? LIMIT 1').get(wall.id) as {
+      id: number;
+    };
+    const user = db.prepare('SELECT id FROM users LIMIT 1').get() as { id: number };
+    const probRes = db
+      .prepare(
+        `INSERT INTO problems (wall_id, snapshot_id, setter_id, grade_id, name, mode)
+         VALUES (?, ?, ?, ?, 'UsedRoute', 'normal')`
+      )
+      .run(wall.id, snapshotId, user.id, grade.id);
+    db.prepare(`INSERT INTO problem_holds (problem_id, hold_id, role) VALUES (?, ?, 'start')`).run(
+      Number(probRes.lastInsertRowid),
+      holdId2
+    );
+    expect(holdId).toBeGreaterThan(0);
+
+    const delBlocked = await app.request(`/api/snapshots/${snapshotId}/holds`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(delBlocked.status).toBe(409);
   });
 
   it('rejects out-of-range hold coordinates with 400', async () => {

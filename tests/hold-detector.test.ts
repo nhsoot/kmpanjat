@@ -31,8 +31,10 @@ describe('hold auto-detection parser and route', () => {
     expect(candidates).toHaveLength(2);
     expect(candidates[0]).toMatchObject({ x: 0.22, y: 0.12 });
     expect(candidates[0]!.radius).toBeGreaterThanOrEqual(0.012);
-    expect(candidates[0]!.radius).toBeLessThanOrEqual(0.075);
+    expect(candidates[0]!.radius).toBeLessThanOrEqual(0.08);
+    expect(candidates[0]!.rx).toBeCloseTo(candidates[0]!.ry, 4);
     expect(candidates[1]).toMatchObject({ x: 0.74, y: 0.83 });
+    expect(candidates[1]!.rx).toBeGreaterThan(candidates[1]!.ry);
   });
 
   it('recovers valid box_2d entries from truncated JSON and throws 502 when none exist', () => {
@@ -124,8 +126,8 @@ describe('hold auto-detection parser and route', () => {
         },
         detectHoldsFn: async () => ({
           candidates: [
-            { x: 0.25, y: 0.3, radius: 0.024 },
-            { x: 0.65, y: 0.7, radius: 0.045 },
+            { x: 0.25, y: 0.3, radius: 0.024, rx: 0.03, ry: 0.018 },
+            { x: 0.65, y: 0.7, radius: 0.045, rx: 0.05, ry: 0.035 },
           ],
           skippedExisting: 1,
           model: 'aistudio/gemini-3.8-flash',

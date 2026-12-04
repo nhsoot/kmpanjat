@@ -91,7 +91,7 @@ export const api = {
 
   addSnapshotHolds(
     snapshotId: number,
-    holds: Array<{ x: number; y: number; radius: number }>
+    holds: Array<{ x: number; y: number; radius: number; rx?: number | null; ry?: number | null }>
   ): Promise<{ holds: WallHold[] }> {
     return requestJson(`/api/snapshots/${snapshotId}/holds`, {
       method: 'POST',
@@ -99,8 +99,14 @@ export const api = {
     });
   },
 
+  deleteSnapshotHolds(snapshotId: number): Promise<{ ok: boolean; deleted: number }> {
+    return requestJson(`/api/snapshots/${snapshotId}/holds`, {
+      method: 'DELETE',
+    });
+  },
+
   detectSnapshotHolds(snapshotId: number): Promise<{
-    candidates: Array<{ x: number; y: number; radius: number }>;
+    candidates: Array<{ x: number; y: number; radius: number; rx: number; ry: number }>;
     skipped_existing: number;
     model: string;
   }> {
@@ -111,7 +117,14 @@ export const api = {
 
   patchHold(
     holdId: number,
-    patch: { x?: number; y?: number; radius?: number; status?: 'active' | 'removed' }
+    patch: {
+      x?: number;
+      y?: number;
+      radius?: number;
+      rx?: number | null;
+      ry?: number | null;
+      status?: 'active' | 'removed';
+    }
   ): Promise<{ hold: WallHold }> {
     return requestJson(`/api/holds/${holdId}`, {
       method: 'PATCH',

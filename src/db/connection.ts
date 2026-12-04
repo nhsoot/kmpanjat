@@ -14,5 +14,15 @@ export function openDatabase(dbPath: string): DatabaseSync {
   }
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA_SQL);
+
+  // Additive column migrations for existing databases
+  const holdCols = db.prepare('PRAGMA table_info(wall_holds)').all() as Array<{ name: string }>;
+  if (!holdCols.some((c) => c.name === 'rx')) {
+    db.exec('ALTER TABLE wall_holds ADD COLUMN rx REAL');
+  }
+  if (!holdCols.some((c) => c.name === 'ry')) {
+    db.exec('ALTER TABLE wall_holds ADD COLUMN ry REAL');
+  }
+
   return db;
 }

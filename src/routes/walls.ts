@@ -75,7 +75,7 @@ export function createWallRoutes(db: DatabaseSync, uploadDir: string): Hono<AppE
     const holds = activeSnapshot
       ? db
           .prepare(
-            `SELECT id, snapshot_id, x, y, radius, status, led_index, created_at
+            `SELECT id, snapshot_id, x, y, radius, rx, ry, status, led_index, created_at
              FROM wall_holds
              WHERE snapshot_id = ? AND status = 'active'
              ORDER BY id ASC`

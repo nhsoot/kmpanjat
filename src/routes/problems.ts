@@ -127,7 +127,7 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
   const holds = db
     .prepare(
       `SELECT
-         ph.hold_id, wh.x, wh.y, wh.radius, wh.status, ph.role, ph.step_order
+         ph.hold_id, wh.x, wh.y, wh.radius, wh.rx, wh.ry, wh.status, ph.role, ph.step_order
        FROM problem_holds ph
        JOIN wall_holds wh ON wh.id = ph.hold_id
        WHERE ph.problem_id = ?
@@ -140,6 +140,8 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
     x: number;
     y: number;
     radius: number;
+    rx: number | null;
+    ry: number | null;
     status: 'active' | 'removed';
     role: 'start' | 'hand' | 'foot' | 'top';
     step_order: number | null;

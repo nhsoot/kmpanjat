@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS wall_holds (
   x REAL NOT NULL,
   y REAL NOT NULL,
   radius REAL NOT NULL,
+  rx REAL,
+  ry REAL,
   status TEXT NOT NULL CHECK(status IN ('active', 'removed')) DEFAULT 'active',
   led_index INTEGER,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))

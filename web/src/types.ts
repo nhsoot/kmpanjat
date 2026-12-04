@@ -42,6 +42,8 @@ export interface WallHold {
   x: number;
   y: number;
   radius: number;
+  rx?: number | null;
+  ry?: number | null;
   status: 'active' | 'removed';
   led_index: number | null;
   created_at?: string;
@@ -56,6 +58,8 @@ export interface ProblemHold {
   x: number;
   y: number;
   radius: number;
+  rx?: number | null;
+  ry?: number | null;
   status: 'active' | 'removed';
   role: HoldRole;
   step_order: number | null;

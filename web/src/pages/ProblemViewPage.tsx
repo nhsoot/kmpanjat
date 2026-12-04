@@ -66,6 +66,8 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
         x: h.x,
         y: h.y,
         radius: h.radius,
+        rx: h.rx ?? null,
+        ry: h.ry ?? null,
         status: h.status,
       }));
     }
@@ -74,6 +76,8 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
       x: h.x,
       y: h.y,
       radius: h.radius,
+      rx: h.rx ?? null,
+      ry: h.ry ?? null,
       status: h.status,
     }));
   }, [problem, snapshotHolds]);
