@@ -1,0 +1,19 @@
+{
+  "name": "KMPAnjat",
+  "short_name": "KMPAnjat",
+  "description": "Boulder XWASI PERIMATRIK — foto wall interaktif & log jalur panjat",
+  "start_url": "/w/xwasi",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0f172a",
+  "background_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
