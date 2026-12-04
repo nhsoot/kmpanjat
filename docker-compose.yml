@@ -1,0 +1,14 @@
+services:
+  kmpanjat:
+    build: .
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: 3000
+      HOST: 0.0.0.0
+      DATA_DIR: /app/data
+      ADMIN_NICKNAME: ${ADMIN_NICKNAME:-admin}
+      ADMIN_PIN: ${ADMIN_PIN:-1234}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
