@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { clientToNormalized, clampTransform, nextHoldRole } from '../web/src/lib/canvasMath.ts';
+import {
+  clientToNormalized,
+  clampTransform,
+  nextHoldRole,
+  shouldLockTouchPan,
+} from '../web/src/lib/canvasMath.ts';
 
 describe('canvasMath', () => {
   it('converts client coordinates to normalized [0, 1] coordinates and clamps out-of-bounds', () => {
@@ -30,5 +35,11 @@ describe('canvasMath', () => {
     expect(nextHoldRole('start')).toBe('foot');
     expect(nextHoldRole('foot')).toBe('top');
     expect(nextHoldRole('top')).toBeNull();
+  });
+
+  it('shouldLockTouchPan enables touch pan lock only above 1.01x zoom', () => {
+    expect(shouldLockTouchPan(1)).toBe(false);
+    expect(shouldLockTouchPan(1.01)).toBe(false);
+    expect(shouldLockTouchPan(1.25)).toBe(true);
   });
 });

@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type WheelEvent } from 'react';
-import { clampTransform, clientToNormalized, type CanvasTransform } from '../lib/canvasMath.ts';
+import {
+  clampTransform,
+  clientToNormalized,
+  shouldLockTouchPan,
+  type CanvasTransform,
+} from '../lib/canvasMath.ts';
 import type { HoldRole } from '../types.ts';
 
 export interface CanvasHoldItem {
@@ -34,6 +39,7 @@ interface WallCanvasProps {
   selectedHolds?: Map<number, CanvasHoldSelection>;
   dimUnselected?: boolean;
   highlightHoldId?: number | null;
+  showLegend?: boolean;
   onHoldClick?: (holdId: number) => void;
   onStagedHoldClick?: (index: number) => void;
   onBackgroundClick?: (coords: { x: number; y: number }) => void;
@@ -61,6 +67,7 @@ export function WallCanvas({
   selectedHolds,
   dimUnselected = false,
   highlightHoldId = null,
+  showLegend = false,
   onHoldClick,
   onStagedHoldClick,
   onBackgroundClick,
@@ -88,6 +95,23 @@ export function WallCanvas({
 
   const vw = 1000;
   const vh = width > 0 && height > 0 ? Math.round((1000 * height) / width) : 1000;
+  const isZoomed = shouldLockTouchPan(transform.scale);
+
+  function zoomBy(factor: number) {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const box = wrap.getBoundingClientRect();
+    const cx = box.width / 2;
+    const cy = box.height / 2;
+    setTransform((prev) => {
+      const nextScale = prev.scale * factor;
+      const ux = (cx - prev.tx) / prev.scale;
+      const uy = (cy - prev.ty) / prev.scale;
+      const nextTx = cx - ux * nextScale;
+      const nextTy = cy - uy * nextScale;
+      return clampTransform(nextScale, nextTx, nextTy, box.width, box.height);
+    });
+  }
 
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest('button')) return;
@@ -236,22 +260,66 @@ export function WallCanvas({
   return (
     <div
       ref={wrapRef}
-      className="wall-canvas-wrap"
+      className={`wall-canvas-wrap${isZoomed ? ' is-zoomed' : ''}`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       onWheel={handleWheel}
     >
-      {transform.scale > 1.01 && (
-        <button
-          type="button"
-          className="wall-canvas-zoom-btn"
-          onClick={() => setTransform({ scale: 1, tx: 0, ty: 0 })}
-        >
-          {transform.scale.toFixed(1)}x • Reset 1x
-        </button>
-      )}
+      <div className="wall-canvas-top-bar">
+        {showLegend && (
+          <div className="wall-legend-pill">
+            <span className="row" style={{ gap: 4 }}>
+              <span className="grade-dot" style={{ background: 'var(--start)' }} />
+              Start
+            </span>
+            <span className="row" style={{ gap: 4 }}>
+              <span className="grade-dot" style={{ background: 'var(--hand)' }} />
+              Hand
+            </span>
+            <span className="row" style={{ gap: 4 }}>
+              <span className="grade-dot" style={{ background: 'var(--foot)' }} />
+              Foot
+            </span>
+            <span className="row" style={{ gap: 4 }}>
+              <span className="grade-dot" style={{ background: 'var(--top)' }} />
+              Top
+            </span>
+          </div>
+        )}
+        <div className="wall-zoom-bar">
+          <button
+            type="button"
+            className="wall-zoom-icon-btn"
+            aria-label="Perkecil"
+            disabled={!isZoomed}
+            onClick={() => zoomBy(0.8)}
+          >
+            −
+          </button>
+          <span className="wall-zoom-label">{transform.scale.toFixed(1)}x</span>
+          <button
+            type="button"
+            className="wall-zoom-icon-btn"
+            aria-label="Perbesar"
+            disabled={transform.scale >= 4.95}
+            onClick={() => zoomBy(1.25)}
+          >
+            +
+          </button>
+          {isZoomed && (
+            <button
+              type="button"
+              className="wall-zoom-icon-btn"
+              onClick={() => setTransform({ scale: 1, tx: 0, ty: 0 })}
+              style={{ fontSize: '0.72rem' }}
+            >
+              Reset
+            </button>
+          )}
+        </div>
+      </div>
       <div
         className="wall-canvas-stage"
         style={{
@@ -334,6 +402,17 @@ export function WallCanvas({
                     fill="none"
                     stroke={ROLE_COLORS[sel.role]}
                     strokeWidth={3}
+                  />
+                )}
+                {sel && !isRemoved && (
+                  <ellipse
+                    cx={cx}
+                    cy={cy}
+                    rx={rx}
+                    ry={ry}
+                    fill="none"
+                    stroke="rgba(3, 5, 3, 0.85)"
+                    strokeWidth={strokeWidth + 3}
                   />
                 )}
                 <ellipse

@@ -61,3 +61,7 @@ export function nextHoldRole(current: HoldRole | null | undefined): HoldRole | n
   }
   return ROLE_CYCLE[idx + 1]!;
 }
+
+export function shouldLockTouchPan(scale: number): boolean {
+  return scale > 1.01;
+}
