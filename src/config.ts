@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { HoldDetectorConfig } from './services/holdDetector.js';
 
 export interface AppConfig {
   port: number;
@@ -9,6 +10,7 @@ export interface AppConfig {
   publicDir: string;
   adminNickname: string;
   adminPin: string;
+  holdDetector: HoldDetectorConfig | null;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -22,6 +24,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const adminNickname = env.ADMIN_NICKNAME?.trim() || 'admin';
   const adminPin = env.ADMIN_PIN?.trim() || '1234';
 
+  const detectorUrl = env.HOLD_DETECTOR_URL?.trim();
+  const holdDetector: HoldDetectorConfig | null = detectorUrl
+    ? {
+        url: detectorUrl,
+        apiKey: env.HOLD_DETECTOR_API_KEY?.trim() || '',
+        model: env.HOLD_DETECTOR_MODEL?.trim() || 'aistudio/gemini-3.8-flash',
+        reasoningEffort: env.HOLD_DETECTOR_REASONING_EFFORT?.trim() || 'low',
+      }
+    : null;
+
   return {
     port,
     host,
@@ -31,5 +43,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     publicDir,
     adminNickname,
     adminPin,
+    holdDetector,
   };
 }

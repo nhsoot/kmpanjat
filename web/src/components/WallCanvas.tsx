@@ -31,6 +31,7 @@ interface WallCanvasProps {
   dimUnselected?: boolean;
   highlightHoldId?: number | null;
   onHoldClick?: (holdId: number) => void;
+  onStagedHoldClick?: (index: number) => void;
   onBackgroundClick?: (coords: { x: number; y: number }) => void;
 }
 
@@ -57,6 +58,7 @@ export function WallCanvas({
   dimUnselected = false,
   highlightHoldId = null,
   onHoldClick,
+  onStagedHoldClick,
   onBackgroundClick,
 }: WallCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -417,16 +419,28 @@ export function WallCanvas({
             const cy = hold.y * vh;
             const r = Math.max(hold.radius * vw, 10);
             return (
-              <circle
+              <g
                 key={`staged-${idx}`}
-                cx={cx}
-                cy={cy}
-                r={r}
-                fill="rgba(56, 189, 248, 0.25)"
-                stroke="#38bdf8"
-                strokeWidth={4}
-                strokeDasharray="6 4"
-              />
+                onClick={(e) => {
+                  if (onStagedHoldClick) {
+                    e.stopPropagation();
+                    if (!consumeTapGuard()) return;
+                    onStagedHoldClick(idx);
+                  }
+                }}
+                style={{ cursor: onStagedHoldClick ? 'pointer' : 'inherit' }}
+              >
+                <circle cx={cx} cy={cy} r={Math.max(r * 1.4, 22)} fill="transparent" />
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={r}
+                  fill="rgba(56, 189, 248, 0.25)"
+                  stroke="#38bdf8"
+                  strokeWidth={4}
+                  strokeDasharray="6 4"
+                />
+              </g>
             );
           })}
         </svg>

@@ -6,6 +6,11 @@ import { ZodError } from 'zod';
 import type { AppEnv } from './middleware/auth.js';
 import { AuthError } from './services/auth.js';
 import { UploadRejectedError } from './services/upload.js';
+import {
+  HoldDetectionError,
+  type DetectHoldsFn,
+  type HoldDetectorConfig,
+} from './services/holdDetector.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createWallRoutes, createUploadRoutes } from './routes/walls.js';
 import { createSnapshotHoldsRoutes, createHoldRoutes } from './routes/holds.js';
@@ -18,6 +23,8 @@ export interface CreateAppOptions {
   db: DatabaseSync;
   uploadDir: string;
   publicDir: string;
+  holdDetector?: HoldDetectorConfig | null;
+  detectHoldsFn?: DetectHoldsFn;
 }
 
 const MIME_TYPES: Record<string, string> = {
@@ -67,7 +74,14 @@ export function createApp(options: CreateAppOptions): Hono<AppEnv> {
   app.route('/api/walls', createWallFeedRoutes(db));
   app.route('/api/walls', createWallLeaderboardRoutes(db));
 
-  app.route('/api/snapshots', createSnapshotHoldsRoutes(db));
+  app.route(
+    '/api/snapshots',
+    createSnapshotHoldsRoutes(db, {
+      uploadDir,
+      holdDetector: options.holdDetector ?? null,
+      detectHoldsFn: options.detectHoldsFn,
+    })
+  );
   app.route('/api/holds', createHoldRoutes(db));
   app.route('/api/grades', createGradeRoutes(db));
 
@@ -83,6 +97,9 @@ export function createApp(options: CreateAppOptions): Hono<AppEnv> {
       return c.json({ error: err.message }, err.status);
     }
     if (err instanceof UploadRejectedError) {
+      return c.json({ error: err.message }, err.status);
+    }
+    if (err instanceof HoldDetectionError) {
       return c.json({ error: err.message }, err.status);
     }
     if (err instanceof ZodError) {

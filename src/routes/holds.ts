@@ -1,7 +1,20 @@
+import path from 'node:path';
 import { Hono } from 'hono';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { requireAdmin, type AppEnv } from '../middleware/auth.js';
+import {
+  detectHoldsFromImage,
+  HoldDetectionError,
+  type DetectHoldsFn,
+  type HoldDetectorConfig,
+} from '../services/holdDetector.js';
+
+export interface SnapshotHoldsRouteOptions {
+  uploadDir?: string;
+  holdDetector?: HoldDetectorConfig | null;
+  detectHoldsFn?: DetectHoldsFn;
+}
 
 const holdItemSchema = z.object({
   x: z.number().min(0).max(1),
@@ -20,7 +33,10 @@ const patchHoldSchema = z
   })
   .refine((val) => Object.keys(val).length > 0, 'Minimal 1 field untuk diperbarui');
 
-export function createSnapshotHoldsRoutes(db: DatabaseSync): Hono<AppEnv> {
+export function createSnapshotHoldsRoutes(
+  db: DatabaseSync,
+  options: SnapshotHoldsRouteOptions = {}
+): Hono<AppEnv> {
   const router = new Hono<AppEnv>();
 
   router.get('/:snapshotId/holds', (c) => {
@@ -115,6 +131,56 @@ export function createSnapshotHoldsRoutes(db: DatabaseSync): Hono<AppEnv> {
       .all(...insertedIds);
 
     return c.json({ holds }, 201);
+  });
+
+  router.post('/:snapshotId/detect-holds', requireAdmin(db), async (c) => {
+    const snapshotId = Number(c.req.param('snapshotId'));
+    if (!Number.isInteger(snapshotId) || snapshotId <= 0) {
+      return c.json({ error: 'snapshotId tidak valid' }, 400);
+    }
+
+    const snapshot = db
+      .prepare('SELECT id, image_filename, width, height FROM wall_snapshots WHERE id = ?')
+      .get(snapshotId) as
+      | { id: number; image_filename: string; width: number; height: number }
+      | undefined;
+
+    if (!snapshot) {
+      return c.json({ error: 'Snapshot tidak ditemukan' }, 404);
+    }
+
+    const detectorConfig = options.holdDetector ?? null;
+    if (!detectorConfig || !options.uploadDir) {
+      throw new HoldDetectionError(
+        503,
+        'Auto-deteksi hold belum dikonfigurasi di server (HOLD_DETECTOR_URL kosong)'
+      );
+    }
+
+    const existingHolds = db
+      .prepare(
+        `SELECT x, y, radius FROM wall_holds WHERE snapshot_id = ? AND status = 'active'`
+      )
+      .all(snapshotId) as Array<{ x: number; y: number; radius: number }>;
+
+    const detectFn = options.detectHoldsFn ?? detectHoldsFromImage;
+    const result = await detectFn({
+      imagePath: path.join(options.uploadDir, snapshot.image_filename),
+      uploadDir: options.uploadDir,
+      width: snapshot.width,
+      height: snapshot.height,
+      existingHolds,
+      config: detectorConfig,
+    });
+
+    return c.json(
+      {
+        candidates: result.candidates,
+        skipped_existing: result.skippedExisting,
+        model: result.model,
+      },
+      200
+    );
   });
 
   return router;

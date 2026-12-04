@@ -1,0 +1,150 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { DatabaseSync } from 'node:sqlite';
+import { openDatabase } from '../src/db/connection.js';
+import { seedDefaults } from '../src/db/seed.js';
+import { createApp } from '../src/app.js';
+import { parseAndFilterDetections, HoldDetectionError } from '../src/services/holdDetector.js';
+
+describe('hold auto-detection parser and route', () => {
+  it('parses markdown-fenced Gemini box_2d detections, deduplicates overlaps, and skips existing holds', () => {
+    const raw = [
+      '```json',
+      JSON.stringify([
+        { box_2d: [100, 200, 140, 240] }, // center (0.22, 0.12)
+        { box_2d: [102, 201, 138, 239] }, // duplicate overlap of #1 -> dropped
+        { box_2d: [500, 500, 560, 560] }, // matches existing hold -> skipped
+        { box_2d: [800, 700, 860, 780] }, // valid unique hold
+        { box_2d: [0, 0, 900, 900] }, // huge background box -> ignored
+        { box_2d: [-10, 10, 50, 50] }, // out of bounds -> ignored
+      ]),
+      '```',
+    ].join('\n');
+
+    const { candidates, skippedExisting } = parseAndFilterDetections(raw, 1000, 1500, [
+      { x: 0.53, y: 0.53, radius: 0.03 },
+    ]);
+
+    expect(skippedExisting).toBe(1);
+    expect(candidates).toHaveLength(2);
+    expect(candidates[0]).toMatchObject({ x: 0.22, y: 0.12 });
+    expect(candidates[0]!.radius).toBeGreaterThanOrEqual(0.012);
+    expect(candidates[0]!.radius).toBeLessThanOrEqual(0.075);
+    expect(candidates[1]).toMatchObject({ x: 0.74, y: 0.83 });
+  });
+
+  it('throws HoldDetectionError(502) on invalid JSON', () => {
+    expect(() => parseAndFilterDetections('not json at all', 1000, 1000)).toThrow(
+      HoldDetectionError
+    );
+  });
+
+  describe('POST /api/snapshots/:snapshotId/detect-holds', () => {
+    let db: DatabaseSync;
+    let tmpDir: string;
+    let uploadDir: string;
+    let publicDir: string;
+    let snapshotId: number;
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kmp-detect-'));
+      uploadDir = path.join(tmpDir, 'uploads');
+      publicDir = path.join(tmpDir, 'public');
+      fs.mkdirSync(uploadDir, { recursive: true });
+      fs.mkdirSync(publicDir, { recursive: true });
+      fs.writeFileSync(path.join(uploadDir, 'snap.webp'), Buffer.from('fake-webp'));
+
+      db = openDatabase(':memory:');
+      seedDefaults(db, { adminNickname: 'admin', adminPin: '1234' });
+      const wall = db.prepare("SELECT id FROM walls WHERE slug = 'xwasi'").get() as { id: number };
+      const res = db
+        .prepare(
+          `INSERT INTO wall_snapshots (wall_id, version, image_filename, width, height, is_active, note)
+           VALUES (?, 1, 'snap.webp', 1536, 2048, 1, 'test')`
+        )
+        .run(wall.id);
+      snapshotId = Number(res.lastInsertRowid);
+    });
+
+    afterEach(() => {
+      db.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    async function login(app: ReturnType<typeof createApp>, nickname: string, pin: string) {
+      const res = await app.request('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname, pin }),
+      });
+      return ((await res.json()) as { token: string }).token;
+    }
+
+    it('rejects non-admin with 403 and returns 503 when detector is not configured', async () => {
+      const app = createApp({ db, uploadDir, publicDir });
+
+      const regRes = await app.request('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: 'ClimberX', pin: '4321' }),
+      });
+      const climberToken = ((await regRes.json()) as { token: string }).token;
+
+      const forbidden = await app.request(`/api/snapshots/${snapshotId}/detect-holds`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${climberToken}` },
+      });
+      expect(forbidden.status).toBe(403);
+
+      const adminToken = await login(app, 'admin', '1234');
+      const unconfigured = await app.request(`/api/snapshots/${snapshotId}/detect-holds`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(unconfigured.status).toBe(503);
+    });
+
+    it('returns candidate holds from injected detector without mutating wall_holds DB', async () => {
+      const app = createApp({
+        db,
+        uploadDir,
+        publicDir,
+        holdDetector: {
+          url: 'http://127.0.0.1:20128/v1/chat/completions',
+          apiKey: 'test-key',
+          model: 'aistudio/gemini-3.8-flash',
+          reasoningEffort: 'low',
+        },
+        detectHoldsFn: async () => ({
+          candidates: [
+            { x: 0.25, y: 0.3, radius: 0.024 },
+            { x: 0.65, y: 0.7, radius: 0.045 },
+          ],
+          skippedExisting: 1,
+          model: 'aistudio/gemini-3.8-flash',
+        }),
+      });
+
+      const adminToken = await login(app, 'admin', '1234');
+      const res = await app.request(`/api/snapshots/${snapshotId}/detect-holds`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        candidates: Array<{ x: number; y: number; radius: number }>;
+        skipped_existing: number;
+        model: string;
+      };
+      expect(body.candidates).toHaveLength(2);
+      expect(body.skipped_existing).toBe(1);
+      expect(body.model).toBe('aistudio/gemini-3.8-flash');
+
+      // Must NOT have inserted into wall_holds yet (staging review first)
+      const count = db.prepare('SELECT COUNT(*) AS c FROM wall_holds').get() as { c: number };
+      expect(count.c).toBe(0);
+    });
+  });
+});

@@ -99,6 +99,16 @@ export const api = {
     });
   },
 
+  detectSnapshotHolds(snapshotId: number): Promise<{
+    candidates: Array<{ x: number; y: number; radius: number }>;
+    skipped_existing: number;
+    model: string;
+  }> {
+    return requestJson(`/api/snapshots/${snapshotId}/detect-holds`, {
+      method: 'POST',
+    });
+  },
+
   patchHold(
     holdId: number,
     patch: { x?: number; y?: number; radius?: number; status?: 'active' | 'removed' }

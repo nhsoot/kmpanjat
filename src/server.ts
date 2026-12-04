@@ -20,6 +20,7 @@ const app = createApp({
   db,
   uploadDir: cfg.uploadDir,
   publicDir: cfg.publicDir,
+  holdDetector: cfg.holdDetector,
 });
 
 const server = serve(

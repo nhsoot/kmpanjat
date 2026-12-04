@@ -19,6 +19,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const [snapshotHolds, setSnapshotHolds] = useState<WallHold[]>([]);
   const [stagedHolds, setStagedHolds] = useState<Array<{ x: number; y: number; radius: number }>>([]);
   const [savingStaged, setSavingStaged] = useState(false);
+  const [detecting, setDetecting] = useState(false);
   const [toolMode, setToolMode] = useState<'add' | 'edit'>('add');
   const [defaultRadius, setDefaultRadius] = useState(0.028);
   const [selectedHoldId, setSelectedHoldId] = useState<number | null>(null);
@@ -112,6 +113,39 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     if (!activeSnapshot || toolMode !== 'add') return;
     setErrorMsg(null);
     setStagedHolds((prev) => [...prev, { x: coords.x, y: coords.y, radius: defaultRadius }]);
+  }
+
+  function handleStagedHoldClick(index: number) {
+    setStagedHolds((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  async function handleAutoDetectHolds() {
+    if (!activeSnapshot || detecting) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setDetecting(true);
+    try {
+      const res = await api.detectSnapshotHolds(activeSnapshot.id);
+      setToolMode('add');
+      if (res.candidates.length === 0) {
+        setStatusMsg(
+          res.skipped_existing > 0
+            ? `Semua ${res.skipped_existing} hold yang terdeteksi sudah ada di katalog.`
+            : 'Tidak ada hold baru terdeteksi.'
+        );
+      } else {
+        setStagedHolds((prev) => [...prev, ...res.candidates]);
+        const skipNote =
+          res.skipped_existing > 0 ? ` (${res.skipped_existing} sudah ada, dilewati)` : '';
+        setStatusMsg(
+          `Auto-deteksi menemukan ${res.candidates.length} kandidat hold${skipNote}. Tap lingkaran biru untuk hapus yang meleset, tap foto untuk tambah, lalu klik Simpan Hold Baru.`
+        );
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal auto-deteksi hold');
+    } finally {
+      setDetecting(false);
+    }
   }
 
   async function handleSaveStagedHolds() {
@@ -263,6 +297,14 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               >
                 Toggle Dilepas / Aktif
               </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => void handleAutoDetectHolds()}
+                disabled={detecting || savingStaged}
+              >
+                {detecting ? 'Mendeteksi (~20 dtk)...' : 'Auto-Deteksi Hold'}
+              </button>
             </div>
 
             <label className="stack" style={{ gap: 4 }}>
@@ -286,36 +328,41 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               highlightHoldId={selectedHoldId}
               onBackgroundClick={toolMode === 'add' ? handleCanvasBackgroundClick : undefined}
               onHoldClick={handleHoldClick}
+              onStagedHoldClick={handleStagedHoldClick}
             />
 
             {stagedHolds.length > 0 && (
-              <div className="warn-box row" style={{ justifyContent: 'space-between' }}>
-                <span>{stagedHolds.length} hold baru siap disimpan</span>
-                <div className="row">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setStagedHolds((prev) => prev.slice(0, -1))}
-                    disabled={savingStaged}
-                  >
-                    Undo
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setStagedHolds([])}
-                    disabled={savingStaged}
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => void handleSaveStagedHolds()}
-                    disabled={savingStaged}
-                  >
-                    {savingStaged ? 'Menyimpan...' : 'Simpan Hold Baru'}
-                  </button>
+              <div className="warn-box stack" style={{ gap: 8 }}>
+                <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <span>
+                    <strong>{stagedHolds.length} hold draft</strong> — tap lingkaran biru untuk hapus, tap foto untuk tambah
+                  </span>
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setStagedHolds((prev) => prev.slice(0, -1))}
+                      disabled={savingStaged}
+                    >
+                      Undo
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setStagedHolds([])}
+                      disabled={savingStaged}
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => void handleSaveStagedHolds()}
+                      disabled={savingStaged}
+                    >
+                      {savingStaged ? 'Menyimpan...' : 'Simpan Hold Baru'}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
