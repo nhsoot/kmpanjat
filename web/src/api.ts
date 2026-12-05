@@ -75,13 +75,38 @@ export const api = {
     return requestJson(`/api/walls/${encodeURIComponent(slug)}`);
   },
 
-  uploadSnapshot(slug: string, file: File, note: string): Promise<{ snapshot: WallSnapshot }> {
+  uploadSnapshot(
+    slug: string,
+    file: File,
+    note: string,
+    panelLabel = 'Papan 1',
+    panelOrder?: number
+  ): Promise<{ snapshot: WallSnapshot }> {
     const form = new FormData();
     form.append('image', file);
     if (note.trim()) form.append('note', note.trim());
+    if (panelLabel.trim()) form.append('panel_label', panelLabel.trim());
+    if (panelOrder !== undefined && Number.isInteger(panelOrder)) {
+      form.append('panel_order', String(panelOrder));
+    }
     return requestJson(`/api/walls/${encodeURIComponent(slug)}/snapshots`, {
       method: 'POST',
       body: form,
+    });
+  },
+
+  patchSnapshot(
+    snapshotId: number,
+    patch: {
+      panel_label?: string;
+      panel_order?: number;
+      is_active?: boolean;
+      note?: string;
+    }
+  ): Promise<{ snapshot: WallSnapshot }> {
+    return requestJson(`/api/snapshots/${snapshotId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
     });
   },
 

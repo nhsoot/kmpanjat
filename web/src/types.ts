@@ -24,7 +24,10 @@ export interface WallSnapshot {
   height: number;
   is_active: boolean;
   note: string;
-  created_at: string;
+  panel_label: string;
+  panel_order: number;
+  hold_count?: number;
+  created_at?: string;
 }
 
 export interface Grade {
@@ -55,6 +58,8 @@ export type AttemptOutcome = 'try' | 'send' | 'flash';
 
 export interface ProblemHold {
   hold_id: number;
+  snapshot_id?: number;
+  panel_label?: string;
   x: number;
   y: number;
   radius: number;
@@ -93,6 +98,7 @@ export interface ProblemSummary {
 
 export interface ProblemDetail extends ProblemSummary {
   snapshot: WallSnapshot;
+  snapshots?: Array<WallSnapshot & { hold_count?: number }>;
   parent_problem: { id: number; name: string } | null;
   remixes: Array<{ id: number; name: string }>;
   holds: ProblemHold[];
@@ -107,6 +113,7 @@ export interface ProblemDetail extends ProblemSummary {
 export interface WallDetailResponse {
   wall: Wall;
   active_snapshot: WallSnapshot | null;
+  active_snapshots?: WallSnapshot[];
   snapshots: WallSnapshot[];
   grades: Grade[];
   holds: WallHold[];

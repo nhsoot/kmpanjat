@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import { api, ApiError } from '../api.ts';
 import { WallCanvas } from '../components/WallCanvas.tsx';
-import type { AuthUser, Grade, WallDetailResponse, WallHold } from '../types.ts';
+import type { AuthUser, Grade, WallDetailResponse, WallHold, WallSnapshot } from '../types.ts';
 
 interface AdminPageProps {
   user: AuthUser | null;
@@ -13,8 +13,12 @@ interface AdminPageProps {
 
 export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPageProps) {
   const [note, setNote] = useState('');
+  const [panelLabel, setPanelLabel] = useState('Papan 1');
+  const [panelOrder, setPanelOrder] = useState<number>(1);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [editingSnap, setEditingSnap] = useState<WallSnapshot | null>(null);
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState<number | null>(null);
 
   const [snapshotHolds, setSnapshotHolds] = useState<WallHold[]>([]);
   const [stagedHolds, setStagedHolds] = useState<
@@ -51,20 +55,31 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       .catch(() => setQrSvg(''));
   }, [wallUrl]);
 
-  const activeSnapshot = wallData?.active_snapshot ?? null;
+  const activeSnapshots = useMemo(
+    () =>
+      wallData?.active_snapshots?.length
+        ? wallData.active_snapshots
+        : wallData?.active_snapshot
+          ? [wallData.active_snapshot]
+          : [],
+    [wallData]
+  );
+
+  const currentSnapshot =
+    activeSnapshots.find((s) => s.id === selectedSnapshotId) ?? activeSnapshots[0] ?? null;
 
   const loadSnapshotHolds = useCallback(async () => {
-    if (!activeSnapshot) {
+    if (!currentSnapshot) {
       setSnapshotHolds([]);
       return;
     }
     try {
-      const res = await api.getSnapshotHolds(activeSnapshot.id);
+      const res = await api.getSnapshotHolds(currentSnapshot.id);
       setSnapshotHolds(res.holds);
     } catch (err) {
       if (err instanceof ApiError) setErrorMsg(err.message);
     }
-  }, [activeSnapshot]);
+  }, [currentSnapshot]);
 
   useEffect(() => {
     void loadSnapshotHolds();
@@ -101,11 +116,20 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     setStatusMsg(null);
     setUploading(true);
     try {
-      const res = await api.uploadSnapshot('xwasi', selectedFile, note);
+      const res = await api.uploadSnapshot(
+        'xwasi',
+        selectedFile,
+        note,
+        panelLabel,
+        Number(panelOrder) || 1
+      );
       setNote('');
       setSelectedFile(null);
+      setSelectedSnapshotId(res.snapshot.id);
       await onWallUpdated();
-      setStatusMsg(`Foto wall v${res.snapshot.version} tersimpan.`);
+      setStatusMsg(
+        `Foto ${res.snapshot.panel_label} (v${res.snapshot.version}) tersimpan dan diaktifkan.`
+      );
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : 'Gagal unggah foto');
     } finally {
@@ -113,8 +137,41 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     }
   }
 
+  async function handleSaveSnapshotMeta(e: FormEvent) {
+    e.preventDefault();
+    if (!editingSnap) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await api.patchSnapshot(editingSnap.id, {
+        panel_label: editingSnap.panel_label,
+        panel_order: Number(editingSnap.panel_order) || 1,
+        note: editingSnap.note,
+      });
+      setEditingSnap(null);
+      await onWallUpdated();
+      setStatusMsg('Label & urutan panel diperbarui.');
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal memperbarui panel');
+    }
+  }
+
+  async function handleToggleSnapshotActive(snap: WallSnapshot) {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await api.patchSnapshot(snap.id, { is_active: !snap.is_active });
+      await onWallUpdated();
+      setStatusMsg(
+        `Panel ${snap.panel_label} (v${snap.version}) ${!snap.is_active ? 'diaktifkan' : 'dinonaktifkan'}.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal ubah status panel');
+    }
+  }
+
   function handleCanvasBackgroundClick(coords: { x: number; y: number }) {
-    if (!activeSnapshot || toolMode !== 'add') return;
+    if (!currentSnapshot || toolMode !== 'add') return;
     setErrorMsg(null);
     setStagedHolds((prev) => [...prev, { x: coords.x, y: coords.y, radius: defaultRadius }]);
   }
@@ -124,12 +181,12 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   }
 
   async function handleAutoDetectHolds() {
-    if (!activeSnapshot || detecting) return;
+    if (!currentSnapshot || detecting) return;
     setErrorMsg(null);
     setStatusMsg(null);
     setDetecting(true);
     try {
-      const res = await api.detectSnapshotHolds(activeSnapshot.id);
+      const res = await api.detectSnapshotHolds(currentSnapshot.id);
       setToolMode('add');
       if (res.candidates.length === 0) {
         setStatusMsg(
@@ -153,12 +210,12 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   }
 
   async function handleSaveStagedHolds() {
-    if (!activeSnapshot || stagedHolds.length === 0) return;
+    if (!currentSnapshot || stagedHolds.length === 0) return;
     setErrorMsg(null);
     setStatusMsg(null);
     setSavingStaged(true);
     try {
-      const res = await api.addSnapshotHolds(activeSnapshot.id, stagedHolds);
+      const res = await api.addSnapshotHolds(currentSnapshot.id, stagedHolds);
       setSnapshotHolds((prev) => [...prev, ...res.holds]);
       setStagedHolds([]);
       await onWallUpdated();
@@ -204,7 +261,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   }
 
   async function handleResetSnapshotHolds() {
-    if (!activeSnapshot || resettingHolds) return;
+    if (!currentSnapshot || resettingHolds) return;
     if (
       typeof window !== 'undefined' &&
       !window.confirm(`Hapus semua ${snapshotHolds.length} hold di snapshot ini?`)
@@ -215,7 +272,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     setStatusMsg(null);
     setResettingHolds(true);
     try {
-      const res = await api.deleteSnapshotHolds(activeSnapshot.id);
+      const res = await api.deleteSnapshotHolds(currentSnapshot.id);
       setSnapshotHolds([]);
       setSelectedHoldId(null);
       await onWallUpdated();
@@ -275,7 +332,12 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const activeHoldCount = snapshotHolds.filter((h) => h.status === 'active').length;
   const removedHoldCount = snapshotHolds.filter((h) => h.status === 'removed').length;
   const gradesCount = wallData?.grades.length ?? 0;
-  const snapshotLabel = activeSnapshot ? `v${activeSnapshot.version}` : '—';
+  const snapshotLabel =
+    activeSnapshots.length > 1
+      ? `${activeSnapshots.length} Papan`
+      : currentSnapshot
+        ? `v${currentSnapshot.version}`
+        : '—';
 
   return (
     <div className="stack">
@@ -344,8 +406,48 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
 
       {adminTab === 'wall' && (
         <section className="card stack">
-          <strong>Foto Wall (Snapshot Baru)</strong>
+          <strong>Foto Papan Wall (Unggah / Update Panel)</strong>
           <form onSubmit={handleUploadSnapshot} className="stack">
+            <div className="row-wrap">
+              {[
+                { label: 'Papan 1', order: 1 },
+                { label: 'Papan 2', order: 2 },
+                { label: 'Corner', order: 3 },
+                { label: 'Overhang', order: 4 },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className={`chip ${panelLabel === preset.label ? 'active' : ''}`}
+                  onClick={() => {
+                    setPanelLabel(preset.label);
+                    setPanelOrder(preset.order);
+                  }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            <div className="row">
+              <input
+                type="text"
+                className="input"
+                placeholder="Nama Papan (mis. Papan 1, Corner)"
+                value={panelLabel}
+                onChange={(e) => setPanelLabel(e.target.value)}
+                required
+              />
+              <input
+                type="number"
+                className="input"
+                style={{ width: 88 }}
+                min={1}
+                max={99}
+                value={panelOrder}
+                onChange={(e) => setPanelOrder(Number(e.target.value))}
+                title="Urutan tab papan"
+              />
+            </div>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -361,23 +463,137 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               onChange={(e) => setNote(e.target.value)}
             />
             <button type="submit" className="btn btn-primary" disabled={uploading || !selectedFile}>
-              {uploading ? 'Mengunggah...' : 'Unggah Foto Wall Baru'}
+              {uploading ? 'Mengunggah...' : `Unggah Foto ${panelLabel || 'Papan'}`}
             </button>
           </form>
+
+          {(wallData?.snapshots ?? []).length > 0 && (
+            <div className="stack" style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+              <strong>Daftar Foto Papan (Snapshot)</strong>
+              {(wallData?.snapshots ?? []).map((snap) => (
+                <div
+                  key={snap.id}
+                  className="row"
+                  style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}
+                >
+                  <div className="row-wrap">
+                    <strong>{snap.panel_label || 'Papan 1'}</strong>
+                    <span className="badge">v{snap.version}</span>
+                    <span className="muted">Urutan #{snap.panel_order ?? 1}</span>
+                    {snap.is_active ? (
+                      <span className="badge" style={{ color: 'var(--primary)' }}>
+                        Aktif
+                      </span>
+                    ) : (
+                      <span className="badge">Nonaktif</span>
+                    )}
+                    {snap.note && <span className="muted">({snap.note})</span>}
+                  </div>
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setEditingSnap({ ...snap })}
+                    >
+                      Edit Label
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${snap.is_active ? 'btn-danger' : 'btn-primary'}`}
+                      onClick={() => void handleToggleSnapshotActive(snap)}
+                    >
+                      {snap.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {editingSnap && (
+            <form
+              onSubmit={handleSaveSnapshotMeta}
+              className="card stack"
+              style={{ background: 'var(--surface-input)' }}
+            >
+              <strong>Edit Panel Snapshot v{editingSnap.version}</strong>
+              <div className="row">
+                <input
+                  className="input"
+                  placeholder="Nama Papan"
+                  value={editingSnap.panel_label}
+                  onChange={(e) =>
+                    setEditingSnap({ ...editingSnap, panel_label: e.target.value })
+                  }
+                  required
+                />
+                <input
+                  type="number"
+                  className="input"
+                  style={{ width: 88 }}
+                  min={1}
+                  max={99}
+                  value={editingSnap.panel_order}
+                  onChange={(e) =>
+                    setEditingSnap({ ...editingSnap, panel_order: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <input
+                className="input"
+                placeholder="Catatan snapshot"
+                value={editingSnap.note}
+                onChange={(e) => setEditingSnap({ ...editingSnap, note: e.target.value })}
+              />
+              <div className="row">
+                <button type="submit" className="btn btn-primary btn-sm">
+                  Simpan Panel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setEditingSnap(null)}
+                >
+                  Batal
+                </button>
+              </div>
+            </form>
+          )}
         </section>
       )}
 
       {adminTab === 'holds' && (
         <section className="card stack">
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <strong>Kalibrasi Hold</strong>
+            <strong>
+              Kalibrasi Hold {currentSnapshot ? `— ${currentSnapshot.panel_label}` : ''}
+            </strong>
             <span className="muted">
               {snapshotHolds.filter((h) => h.status === 'active').length} aktif /{' '}
               {snapshotHolds.filter((h) => h.status === 'removed').length} dilepas
             </span>
           </div>
 
-        {!activeSnapshot ? (
+          {activeSnapshots.length > 1 && (
+            <div className="row-wrap" role="tablist" aria-label="Pilih Papan Kalibrasi">
+              {activeSnapshots.map((snap) => (
+                <button
+                  key={snap.id}
+                  type="button"
+                  className={`chip ${currentSnapshot?.id === snap.id ? 'active' : ''}`}
+                  onClick={() => {
+                    setSelectedSnapshotId(snap.id);
+                    setStagedHolds([]);
+                    setSelectedHoldId(null);
+                  }}
+                >
+                  {snap.panel_label} (v{snap.version})
+                </button>
+              ))}
+            </div>
+          )}
+
+        {!currentSnapshot ? (
           <p className="muted" style={{ margin: 0 }}>
             Unggah foto wall dulu sebelum menandai hold.
           </p>
@@ -431,9 +647,9 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
             </label>
 
             <WallCanvas
-              imageUrl={activeSnapshot.image_url}
-              width={activeSnapshot.width}
-              height={activeSnapshot.height}
+              imageUrl={currentSnapshot.image_url}
+              width={currentSnapshot.width}
+              height={currentSnapshot.height}
               holds={snapshotHolds}
               stagedHolds={stagedHolds}
               highlightHoldId={selectedHoldId}
