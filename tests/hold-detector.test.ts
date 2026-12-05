@@ -6,7 +6,11 @@ import type { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../src/db/connection.js';
 import { seedDefaults } from '../src/db/seed.js';
 import { createApp } from '../src/app.js';
-import { parseAndFilterDetections, HoldDetectionError } from '../src/services/holdDetector.js';
+import {
+  parseAndFilterDetections,
+  parseHoldDetections,
+  HoldDetectionError,
+} from '../src/services/holdDetector.js';
 
 describe('hold auto-detection parser and route', () => {
   it('parses markdown-fenced Gemini box_2d detections, deduplicates overlaps, and skips existing holds', () => {
@@ -46,6 +50,17 @@ describe('hold auto-detection parser and route', () => {
     expect(() => parseAndFilterDetections('not json at all', 1000, 1000)).toThrow(
       HoldDetectionError
     );
+  });
+
+  it('drops small bolt-hole/T-nut noise boxes and boxes outside the wall bounding region', () => {
+    const raw = JSON.stringify([
+      { box_2d: [100, 100, 400, 400] }, // large hold
+      { box_2d: [200, 600, 260, 660] }, // normal hold (60x60)
+      { box_2d: [300, 300, 308, 308] }, // 8x8 T-nut screw hole -> must be dropped (< 12)
+      { box_2d: [960, 500, 995, 540] }, // bottom floor mat edge (y center > 0.965) -> must be dropped
+    ]);
+    const holds = parseHoldDetections(raw, { width: 1000, height: 1000 });
+    expect(holds.length).toBe(2);
   });
 
   describe('POST /api/snapshots/:snapshotId/detect-holds', () => {

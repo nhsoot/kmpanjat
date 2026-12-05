@@ -50,9 +50,11 @@ export class HoldDetectionError extends Error {
 }
 
 const DETECT_PROMPT =
-  'Detect EVERY climbing hold and climbing volume mounted on the bouldering wall in this image ' +
+  'Detect EVERY 3D plastic or wooden climbing hold and climbing volume protruding from the bouldering wall surface in this image ' +
   '(including large volumes/slopers, medium jugs/edges, and small crimps/footholds). ' +
-  'Do NOT detect painted geometric patterns on the wooden wall panels, screws, T-nut holes, or background floor/ceiling.\n' +
+  'STRICTLY IGNORE: empty T-nut screw holes, metal bolt heads, chalk marks/handprints, painted geometric wall patterns/triangles, ' +
+  'floor crash pads/mats at the bottom (y > 965), ceiling beams/lights at the top, and adjacent room clutter. ' +
+  'Make each bounding box tightly hug the outer physical contour of the hold itself without including surrounding cast shadow or wall margin.\n' +
   'Return ONLY a JSON array of bounding boxes in Gemini standard 0-1000 normalized coordinates: ' +
   '[{"box_2d": [ymin, xmin, ymax, xmax]}, ...]. No markdown, no explanation.';
 
@@ -136,19 +138,21 @@ export function parseAndFilterDetections(
 
     const boxW = xmax - xmin;
     const boxH = ymax - ymin;
-    // Skip absurdly huge boxes (whole panel/background) or microscopic noise
-    if (boxW > 360 || boxH > 360 || boxW < 4 || boxH < 4) continue;
+    // Skip absurdly huge boxes (whole panel/background) or microscopic T-nut / bolt-hole noise (< 1.2%)
+    if (boxW > 360 || boxH > 360 || boxW < 12 || boxH < 12) continue;
 
     const x = round4(clamp((xmin + xmax) / 2000, 0, 1));
     const y = round4(clamp((ymin + ymax) / 2000, 0, 1));
+    // Skip floor crash pads/mats at the bottom, ceiling beams at the top, and extreme side frame edges
+    if (y < 0.015 || y > 0.965 || x < 0.01 || x > 0.99) continue;
 
     const bwPx = (boxW / 1000) * safeW;
     const bhPx = (boxH / 1000) * safeH;
     const avgDimPx = (bwPx + bhPx) / 2;
     const radius = round4(clamp((avgDimPx * 0.48) / safeW, 0.012, 0.08));
-    // Half-axes normalized to width (rx) and height (ry), +4% pad so corners fit cleanly
-    const rx = round4(clamp((boxW / 2000) * 1.04, 0.01, 0.2));
-    const ry = round4(clamp((boxH / 2000) * 1.04, 0.008, 0.2));
+    // Half-axes normalized to width (rx) and height (ry), tightened (* 0.94) so ellipses hug the hold body without shadow halo
+    const rx = round4(clamp((boxW / 2000) * 0.94, 0.01, 0.2));
+    const ry = round4(clamp((boxH / 2000) * 0.94, 0.008, 0.2));
 
     rawCandidates.push({ x, y, radius, rx, ry });
   }
@@ -159,9 +163,14 @@ export function parseAndFilterDetections(
   // Deduplicate overlapping/nested candidates (keep first / larger priority)
   const deduped: DetectedHoldCandidate[] = [];
   for (const cand of rawCandidates) {
-    const overlapsCandidate = deduped.some(
-      (kept) => distNorm(cand, kept) < Math.max(cand.radius, kept.radius) * 0.6
-    );
+    const overlapsCandidate = deduped.some((kept) => {
+      if (distNorm(cand, kept) < Math.max(cand.radius, kept.radius) * 0.78) {
+        return true;
+      }
+      const normEllipseDist =
+        ((cand.x - kept.x) / kept.rx) ** 2 + ((cand.y - kept.y) / kept.ry) ** 2;
+      return normEllipseDist < 0.85;
+    });
     if (!overlapsCandidate) {
       deduped.push(cand);
     }
@@ -182,6 +191,14 @@ export function parseAndFilterDetections(
   }
 
   return { candidates: candidates.slice(0, 400), skippedExisting };
+}
+
+export function parseHoldDetections(
+  rawText: string,
+  dims: { width: number; height: number },
+  existingHolds: ExistingHoldPoint[] = []
+): DetectedHoldCandidate[] {
+  return parseAndFilterDetections(rawText, dims.width, dims.height, existingHolds).candidates;
 }
 
 export async function detectHoldsFromImage(params: DetectHoldsParams): Promise<DetectHoldsResult> {
