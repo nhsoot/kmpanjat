@@ -420,4 +420,54 @@ describe('problems CRUD, mode addon, partial-reset, and remix', () => {
     expect(byAdmin.status).toBe(200);
     expect(((await byAdmin.json()) as { problem: { status: string } }).problem.status).toBe('active');
   });
+
+  it('auto-detects only the panel snapshots used by a multi-panel problem', async () => {
+    const mkSnap = async (label: string, order: number) => {
+      const png = await sharp({
+        create: { width: 100, height: 100, channels: 3, background: { r: 40, g: 50, b: 60 } },
+      }).png().toBuffer();
+      const form = new FormData();
+      form.append('image', new Blob([new Uint8Array(png)], { type: 'image/png' }), `${label}.png`);
+      form.append('panel_label', label);
+      form.append('panel_order', String(order));
+      const r = await app.request('/api/walls/xwasi/snapshots', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: form,
+      });
+      const snapId = ((await r.json()) as { snapshot: { id: number } }).snapshot.id;
+      const hRes = await app.request(`/api/snapshots/${snapId}/holds`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ holds: [{ x: 0.5, y: 0.5, radius: 0.04 }] }),
+      });
+      const hId = ((await hRes.json()) as { holds: Array<{ id: number }> }).holds[0]!.id;
+      return { snapId, hId };
+    };
+
+    const corner = await mkSnap('Corner', 2);
+    await mkSnap('Papan 2', 3); // Unused panel — must NOT appear in problem.snapshots
+
+    const createRes = await app.request('/api/walls/xwasi/problems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        name: 'Traverse Corner',
+        mode: 'normal',
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: corner.hId, role: 'top' },
+        ],
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const body = (await createRes.json()) as {
+      problem: {
+        snapshots: Array<{ id: number; panel_label: string; hold_count: number }>;
+        holds: Array<{ hold_id: number; snapshot_id: number; panel_label: string }>;
+      };
+    };
+    expect(body.problem.snapshots.map((s) => s.panel_label)).toEqual(['Papan 1', 'Corner']);
+    expect(body.problem.snapshots.map((s) => s.hold_count)).toEqual([1, 1]);
+  });
 });

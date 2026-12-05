@@ -64,7 +64,9 @@ interface ProblemRow {
   snapshot_width: number;
   snapshot_height: number;
   snapshot_is_active: number;
-  active_snapshot_id: number | null;
+  snapshot_panel_label: string;
+  snapshot_panel_order: number;
+  outdated_snapshot_count: number;
   missing_hold_count: number;
   send_count: number;
   try_count: number;
@@ -103,13 +105,17 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
          p.parent_problem_id, p.name, p.description, p.mode, p.status, p.created_at,
          ws.version AS snapshot_version, ws.image_filename AS snapshot_filename,
          ws.width AS snapshot_width, ws.height AS snapshot_height, ws.is_active AS snapshot_is_active,
-         (SELECT id FROM wall_snapshots WHERE wall_id = p.wall_id AND is_active = 1 LIMIT 1) AS active_snapshot_id,
+         ws.panel_label AS snapshot_panel_label, ws.panel_order AS snapshot_panel_order,
          (SELECT COUNT(*) FROM problem_holds ph
           JOIN wall_holds wh ON wh.id = ph.hold_id
+          JOIN wall_snapshots ws_h ON ws_h.id = wh.snapshot_id
+          WHERE ph.problem_id = p.id AND ws_h.is_active = 0
+         ) AS outdated_snapshot_count,
+         (SELECT COUNT(*) FROM problem_holds ph
+          JOIN wall_holds wh ON wh.id = ph.hold_id
+          JOIN wall_snapshots ws_h ON ws_h.id = wh.snapshot_id
           WHERE ph.problem_id = p.id
-            AND (wh.status = 'removed' OR p.snapshot_id != COALESCE(
-              (SELECT id FROM wall_snapshots WHERE wall_id = p.wall_id AND is_active = 1 LIMIT 1), -1
-            ))
+            AND (wh.status = 'removed' OR ws_h.is_active = 0)
          ) AS missing_hold_count,
          (SELECT COUNT(DISTINCT user_id) FROM attempts WHERE problem_id = p.id AND outcome IN ('send', 'flash')) AS send_count,
          (SELECT COUNT(*) FROM attempts WHERE problem_id = p.id AND outcome = 'try') AS try_count
@@ -124,12 +130,15 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
 
   if (!row) return null;
 
-  const holds = db
+  const holdRows = db
     .prepare(
       `SELECT
-         ph.hold_id, wh.x, wh.y, wh.radius, wh.rx, wh.ry, wh.status, ph.role, ph.step_order
+         ph.hold_id, wh.snapshot_id, wh.x, wh.y, wh.radius, wh.rx, wh.ry, wh.status, ph.role, ph.step_order,
+         ws.panel_label, ws.panel_order, ws.version AS snapshot_version,
+         ws.image_filename, ws.width, ws.height, ws.is_active
        FROM problem_holds ph
        JOIN wall_holds wh ON wh.id = ph.hold_id
+       JOIN wall_snapshots ws ON ws.id = wh.snapshot_id
        WHERE ph.problem_id = ?
        ORDER BY
          CASE WHEN ? = 'addon' THEN COALESCE(ph.step_order, 999999) ELSE ph.id END ASC,
@@ -137,6 +146,7 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
     )
     .all(problemId, row.mode) as Array<{
     hold_id: number;
+    snapshot_id: number;
     x: number;
     y: number;
     radius: number;
@@ -145,7 +155,85 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
     status: 'active' | 'removed';
     role: 'start' | 'hand' | 'foot' | 'top';
     step_order: number | null;
+    panel_label: string;
+    panel_order: number;
+    snapshot_version: number;
+    image_filename: string;
+    width: number;
+    height: number;
+    is_active: number;
   }>;
+
+  const holds = holdRows.map((h) => ({
+    hold_id: h.hold_id,
+    snapshot_id: h.snapshot_id,
+    panel_label: h.panel_label,
+    x: h.x,
+    y: h.y,
+    radius: h.radius,
+    rx: h.rx,
+    ry: h.ry,
+    status: h.status,
+    role: h.role,
+    step_order: h.step_order,
+  }));
+
+  const snapMap = new Map<
+    number,
+    {
+      id: number;
+      wall_id: number;
+      version: number;
+      image_filename: string;
+      image_url: string;
+      width: number;
+      height: number;
+      is_active: boolean;
+      panel_label: string;
+      panel_order: number;
+      hold_count: number;
+    }
+  >();
+
+  for (const h of holdRows) {
+    const existing = snapMap.get(h.snapshot_id);
+    if (existing) {
+      existing.hold_count += 1;
+    } else {
+      snapMap.set(h.snapshot_id, {
+        id: h.snapshot_id,
+        wall_id: row.wall_id,
+        version: h.snapshot_version,
+        image_filename: h.image_filename,
+        image_url: `/uploads/${h.image_filename}`,
+        width: h.width,
+        height: h.height,
+        is_active: Boolean(h.is_active),
+        panel_label: h.panel_label,
+        panel_order: h.panel_order,
+        hold_count: 1,
+      });
+    }
+  }
+
+  const snapshots = Array.from(snapMap.values()).sort(
+    (a, b) => a.panel_order - b.panel_order || a.id - b.id
+  );
+  if (snapshots.length === 0) {
+    snapshots.push({
+      id: row.snapshot_id,
+      wall_id: row.wall_id,
+      version: row.snapshot_version,
+      image_filename: row.snapshot_filename,
+      image_url: `/uploads/${row.snapshot_filename}`,
+      width: row.snapshot_width,
+      height: row.snapshot_height,
+      is_active: Boolean(row.snapshot_is_active),
+      panel_label: row.snapshot_panel_label,
+      panel_order: row.snapshot_panel_order,
+      hold_count: 0,
+    });
+  }
 
   const parentProblem = row.parent_problem_id
     ? ((db
@@ -198,12 +286,15 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
       width: row.snapshot_width,
       height: row.snapshot_height,
       is_active: Boolean(row.snapshot_is_active),
+      panel_label: row.snapshot_panel_label,
+      panel_order: row.snapshot_panel_order,
     },
+    snapshots,
     parent_problem: parentProblem,
     remixes,
     holds,
     missing_hold_count: row.missing_hold_count,
-    is_snapshot_outdated: row.active_snapshot_id !== null && row.snapshot_id !== row.active_snapshot_id,
+    is_snapshot_outdated: snapshots.some((s) => !s.is_active) || row.outdated_snapshot_count > 0,
     send_count: row.send_count,
     try_count: row.try_count,
     fa_user: faUser,
@@ -290,13 +381,17 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
            p.parent_problem_id, p.name, p.description, p.mode, p.status, p.created_at,
            ws.version AS snapshot_version, ws.image_filename AS snapshot_filename,
            ws.width AS snapshot_width, ws.height AS snapshot_height, ws.is_active AS snapshot_is_active,
-           (SELECT id FROM wall_snapshots WHERE wall_id = p.wall_id AND is_active = 1 LIMIT 1) AS active_snapshot_id,
+           ws.panel_label AS snapshot_panel_label, ws.panel_order AS snapshot_panel_order,
            (SELECT COUNT(*) FROM problem_holds ph
             JOIN wall_holds wh ON wh.id = ph.hold_id
+            JOIN wall_snapshots ws_h ON ws_h.id = wh.snapshot_id
+            WHERE ph.problem_id = p.id AND ws_h.is_active = 0
+           ) AS outdated_snapshot_count,
+           (SELECT COUNT(*) FROM problem_holds ph
+            JOIN wall_holds wh ON wh.id = ph.hold_id
+            JOIN wall_snapshots ws_h ON ws_h.id = wh.snapshot_id
             WHERE ph.problem_id = p.id
-              AND (wh.status = 'removed' OR p.snapshot_id != COALESCE(
-                (SELECT id FROM wall_snapshots WHERE wall_id = p.wall_id AND is_active = 1 LIMIT 1), -1
-              ))
+              AND (wh.status = 'removed' OR ws_h.is_active = 0)
            ) AS missing_hold_count,
            (SELECT COUNT(DISTINCT user_id) FROM attempts WHERE problem_id = p.id AND outcome IN ('send', 'flash')) AS send_count,
            (SELECT COUNT(*) FROM attempts WHERE problem_id = p.id AND outcome = 'try') AS try_count,
@@ -338,8 +433,7 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
           rank_order: row.grade_rank_order,
         },
         missing_hold_count: row.missing_hold_count,
-        is_snapshot_outdated:
-          row.active_snapshot_id !== null && row.snapshot_id !== row.active_snapshot_id,
+        is_snapshot_outdated: row.outdated_snapshot_count > 0 || row.snapshot_is_active === 0,
         send_count: row.send_count,
         try_count: row.try_count,
         fa_user: faUser,
@@ -377,21 +471,19 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
     const data = parsed.data;
     const user = c.get('user')!;
 
-    let targetSnapshotId = data.snapshot_id;
-    if (!targetSnapshotId) {
+    if (data.snapshot_id !== undefined) {
+      const snap = db
+        .prepare('SELECT id FROM wall_snapshots WHERE id = ? AND wall_id = ?')
+        .get(data.snapshot_id, wall.id);
+      if (!snap) {
+        return c.json({ error: 'Snapshot tidak valid untuk wall ini' }, 400);
+      }
+    } else {
       const activeSnap = db
         .prepare('SELECT id FROM wall_snapshots WHERE wall_id = ? AND is_active = 1 LIMIT 1')
         .get(wall.id) as { id: number } | undefined;
       if (!activeSnap) {
         return c.json({ error: 'Wall belum memiliki foto snapshot aktif' }, 400);
-      }
-      targetSnapshotId = activeSnap.id;
-    } else {
-      const snap = db
-        .prepare('SELECT id FROM wall_snapshots WHERE id = ? AND wall_id = ?')
-        .get(targetSnapshotId, wall.id);
-      if (!snap) {
-        return c.json({ error: 'Snapshot tidak valid untuk wall ini' }, 400);
       }
     }
 
@@ -446,16 +538,42 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
     const placeholders = holdIds.map(() => '?').join(', ');
     const foundHolds = db
       .prepare(
-        `SELECT id, status FROM wall_holds WHERE snapshot_id = ? AND id IN (${placeholders})`
+        `SELECT wh.id, wh.status, wh.snapshot_id, ws.wall_id, ws.is_active
+         FROM wall_holds wh
+         JOIN wall_snapshots ws ON ws.id = wh.snapshot_id
+         WHERE wh.id IN (${placeholders})`
       )
-      .all(targetSnapshotId, ...holdIds) as Array<{ id: number; status: string }>;
+      .all(...holdIds) as Array<{
+      id: number;
+      status: string;
+      snapshot_id: number;
+      wall_id: number;
+      is_active: number;
+    }>;
 
-    if (foundHolds.length !== holdIds.length) {
+    if (foundHolds.length !== holdIds.length || foundHolds.some((h) => h.wall_id !== wall.id)) {
       return c.json({ error: 'Ada hold yang bukan milik snapshot ini atau tidak ditemukan' }, 400);
+    }
+    if (data.snapshot_id !== undefined) {
+      if (foundHolds.some((h) => h.snapshot_id !== data.snapshot_id)) {
+        return c.json({ error: 'Ada hold yang bukan milik snapshot ini atau tidak ditemukan' }, 400);
+      }
+    } else {
+      if (foundHolds.some((h) => h.is_active !== 1)) {
+        return c.json(
+          { error: 'Ada hold dari foto papan yang sudah tidak aktif atau tidak ditemukan' },
+          400
+        );
+      }
     }
     if (foundHolds.some((h) => h.status === 'removed')) {
       return c.json({ error: 'Tidak bisa memakai hold yang sudah dilepas' }, 400);
     }
+
+    const holdById = new Map(foundHolds.map((h) => [h.id, h]));
+    const firstStartInput = data.holds.find((h) => h.role === 'start') ?? data.holds[0]!;
+    const targetSnapshotId =
+      data.snapshot_id ?? holdById.get(firstStartInput.hold_id)!.snapshot_id;
 
     let newProblemId: number;
     try {
