@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS wall_snapshots (
   height INTEGER NOT NULL,
   is_active INTEGER NOT NULL DEFAULT 0,
   note TEXT NOT NULL DEFAULT '',
+  panel_label TEXT NOT NULL DEFAULT 'Papan 1',
+  panel_order INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   UNIQUE(wall_id, version)
 );

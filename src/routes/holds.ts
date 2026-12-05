@@ -37,11 +37,109 @@ const patchHoldSchema = z
   })
   .refine((val) => Object.keys(val).length > 0, 'Minimal 1 field untuk diperbarui');
 
+const patchSnapshotSchema = z
+  .object({
+    panel_label: z.string().trim().min(1).max(40).optional(),
+    panel_order: z.number().int().min(1).max(99).optional(),
+    is_active: z.boolean().optional(),
+    note: z.string().trim().max(200).optional(),
+  })
+  .refine((val) => Object.keys(val).length > 0, 'Minimal 1 field untuk diperbarui');
+
 export function createSnapshotHoldsRoutes(
   db: DatabaseSync,
   options: SnapshotHoldsRouteOptions = {}
 ): Hono<AppEnv> {
   const router = new Hono<AppEnv>();
+
+  router.patch('/:snapshotId', requireAdmin(db), async (c) => {
+    const snapshotId = Number(c.req.param('snapshotId'));
+    if (!Number.isInteger(snapshotId) || snapshotId <= 0) {
+      return c.json({ error: 'snapshotId tidak valid' }, 400);
+    }
+
+    const existing = db
+      .prepare(
+        `SELECT id, wall_id, version, image_filename, width, height, is_active, note, panel_label, panel_order, created_at
+         FROM wall_snapshots WHERE id = ?`
+      )
+      .get(snapshotId) as
+      | {
+          id: number;
+          wall_id: number;
+          version: number;
+          image_filename: string;
+          width: number;
+          height: number;
+          is_active: number;
+          note: string;
+          panel_label: string;
+          panel_order: number;
+          created_at: string;
+        }
+      | undefined;
+
+    if (!existing) {
+      return c.json({ error: 'Snapshot tidak ditemukan' }, 404);
+    }
+
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Body JSON tidak valid' }, 400);
+    }
+
+    const parsed = patchSnapshotSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message ?? 'Data update snapshot tidak valid' },
+        400
+      );
+    }
+
+    const nextLabel = parsed.data.panel_label ?? existing.panel_label;
+    const nextOrder = parsed.data.panel_order ?? existing.panel_order;
+    const nextActive =
+      parsed.data.is_active !== undefined ? (parsed.data.is_active ? 1 : 0) : existing.is_active;
+    const nextNote = parsed.data.note ?? existing.note;
+
+    db.prepare(
+      `UPDATE wall_snapshots
+       SET panel_label = ?, panel_order = ?, is_active = ?, note = ?
+       WHERE id = ?`
+    ).run(nextLabel, nextOrder, nextActive, nextNote, snapshotId);
+
+    const row = db
+      .prepare(
+        `SELECT id, wall_id, version, image_filename, width, height, is_active, note, panel_label, panel_order, created_at
+         FROM wall_snapshots WHERE id = ?`
+      )
+      .get(snapshotId) as {
+      id: number;
+      wall_id: number;
+      version: number;
+      image_filename: string;
+      width: number;
+      height: number;
+      is_active: number;
+      note: string;
+      panel_label: string;
+      panel_order: number;
+      created_at: string;
+    };
+
+    return c.json(
+      {
+        snapshot: {
+          ...row,
+          is_active: Boolean(row.is_active),
+          image_url: `/uploads/${row.image_filename}`,
+        },
+      },
+      200
+    );
+  });
 
   router.get('/:snapshotId/holds', (c) => {
     const snapshotId = Number(c.req.param('snapshotId'));

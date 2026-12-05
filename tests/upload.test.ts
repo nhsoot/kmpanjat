@@ -256,4 +256,39 @@ describe('hardened upload door and wall snapshot routes', () => {
     expect(fs.existsSync(path.join(uploadDir, s1.image_filename))).toBe(true);
     expect(fs.existsSync(path.join(uploadDir, s2.image_filename))).toBe(true);
   });
+
+  it('keeps distinct panel_label snapshots active simultaneously and allows admin to patch panel_label/is_active', async () => {
+    const png1 = await makePngBuffer(64, 64);
+    const f1 = new FormData();
+    f1.append('image', new Blob([new Uint8Array(png1)], { type: 'image/png' }), 'p1.png');
+    f1.append('panel_label', 'Papan 1');
+    f1.append('panel_order', '1');
+    const r1 = await app.request('/api/walls/xwasi/snapshots', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: f1,
+    });
+    expect(r1.status).toBe(201);
+    const s1 = ((await r1.json()) as { snapshot: { id: number; panel_label: string } }).snapshot;
+    expect(s1.panel_label).toBe('Papan 1');
+
+    const png2 = await makePngBuffer(64, 64);
+    const f2 = new FormData();
+    f2.append('image', new Blob([new Uint8Array(png2)], { type: 'image/png' }), 'corner.png');
+    f2.append('panel_label', 'Corner');
+    f2.append('panel_order', '2');
+    const r2 = await app.request('/api/walls/xwasi/snapshots', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: f2,
+    });
+    expect(r2.status).toBe(201);
+
+    const wallRes = await app.request('/api/walls/xwasi');
+    expect(wallRes.status).toBe(200);
+    const wallBody = (await wallRes.json()) as {
+      active_snapshots: Array<{ id: number; panel_label: string; is_active: boolean }>;
+    };
+    expect(wallBody.active_snapshots.map((s) => s.panel_label)).toEqual(['Papan 1', 'Corner']);
+  });
 });

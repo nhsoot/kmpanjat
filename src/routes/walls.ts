@@ -31,7 +31,7 @@ export function createWallRoutes(db: DatabaseSync, uploadDir: string): Hono<AppE
 
     const snapshotsRaw = db
       .prepare(
-        `SELECT id, wall_id, version, image_filename, width, height, is_active, note, created_at
+        `SELECT id, wall_id, version, image_filename, width, height, is_active, note, panel_label, panel_order, created_at
          FROM wall_snapshots
          WHERE wall_id = ?
          ORDER BY version DESC`
@@ -45,6 +45,8 @@ export function createWallRoutes(db: DatabaseSync, uploadDir: string): Hono<AppE
       height: number;
       is_active: number;
       note: string;
+      panel_label: string;
+      panel_order: number;
       created_at: string;
     }>;
 
@@ -54,7 +56,10 @@ export function createWallRoutes(db: DatabaseSync, uploadDir: string): Hono<AppE
       image_url: `/uploads/${s.image_filename}`,
     }));
 
-    const activeSnapshot = snapshots.find((s) => s.is_active) ?? null;
+    const activeSnapshots = snapshots
+      .filter((s) => s.is_active)
+      .sort((a, b) => a.panel_order - b.panel_order || a.id - b.id);
+    const activeSnapshot = activeSnapshots[0] ?? null;
 
     const grades = db
       .prepare(
@@ -72,21 +77,24 @@ export function createWallRoutes(db: DatabaseSync, uploadDir: string): Hono<AppE
       is_default: number;
     }>;
 
-    const holds = activeSnapshot
-      ? db
-          .prepare(
-            `SELECT id, snapshot_id, x, y, radius, rx, ry, status, led_index, created_at
-             FROM wall_holds
-             WHERE snapshot_id = ? AND status = 'active'
-             ORDER BY id ASC`
-          )
-          .all(activeSnapshot.id)
-      : [];
+    const activeIds = activeSnapshots.map((s) => s.id);
+    const holds =
+      activeIds.length > 0
+        ? db
+            .prepare(
+              `SELECT id, snapshot_id, x, y, radius, rx, ry, status, led_index, created_at
+               FROM wall_holds
+               WHERE snapshot_id IN (${activeIds.map(() => '?').join(', ')}) AND status = 'active'
+               ORDER BY id ASC`
+            )
+            .all(...activeIds)
+        : [];
 
     return c.json(
       {
         wall,
         active_snapshot: activeSnapshot,
+        active_snapshots: activeSnapshots,
         snapshots,
         grades: grades.map((g) => ({ ...g, is_default: Boolean(g.is_default) })),
         holds,
@@ -114,6 +122,13 @@ export function createWallRoutes(db: DatabaseSync, uploadDir: string): Hono<AppE
     const arrayBuf = await imageField.arrayBuffer();
     const buffer = Buffer.from(arrayBuf);
     const note = typeof body['note'] === 'string' ? body['note'].trim().slice(0, 200) : '';
+    const rawPanelLabel =
+      typeof body['panel_label'] === 'string' ? body['panel_label'].trim().slice(0, 40) : '';
+    const panelLabel = rawPanelLabel.length > 0 ? rawPanelLabel : 'Papan 1';
+    const rawPanelOrder =
+      typeof body['panel_order'] === 'string' && body['panel_order'].trim() !== ''
+        ? Number(body['panel_order'].trim())
+        : NaN;
 
     let saved;
     try {
@@ -137,18 +152,52 @@ export function createWallRoutes(db: DatabaseSync, uploadDir: string): Hono<AppE
         .get(wall.id) as { max_ver: number };
       const nextVersion = maxRow.max_ver + 1;
 
-      db.prepare('UPDATE wall_snapshots SET is_active = 0 WHERE wall_id = ?').run(wall.id);
+      let panelOrder: number;
+      if (Number.isInteger(rawPanelOrder) && rawPanelOrder >= 1 && rawPanelOrder <= 99) {
+        panelOrder = rawPanelOrder;
+      } else {
+        const existingPanel = db
+          .prepare(
+            `SELECT panel_order FROM wall_snapshots
+             WHERE wall_id = ? AND lower(panel_label) = lower(?)
+             ORDER BY version DESC LIMIT 1`
+          )
+          .get(wall.id, panelLabel) as { panel_order: number } | undefined;
+        if (existingPanel) {
+          panelOrder = existingPanel.panel_order;
+        } else {
+          const maxOrderRow = db
+            .prepare(
+              'SELECT COALESCE(MAX(panel_order), 0) AS max_ord FROM wall_snapshots WHERE wall_id = ?'
+            )
+            .get(wall.id) as { max_ord: number };
+          panelOrder = maxOrderRow.max_ord + 1;
+        }
+      }
+
+      db.prepare(
+        'UPDATE wall_snapshots SET is_active = 0 WHERE wall_id = ? AND lower(panel_label) = lower(?)'
+      ).run(wall.id, panelLabel);
       const insertRes = db
         .prepare(
-          `INSERT INTO wall_snapshots (wall_id, version, image_filename, width, height, is_active, note)
-           VALUES (?, ?, ?, ?, ?, 1, ?)`
+          `INSERT INTO wall_snapshots (wall_id, version, image_filename, width, height, is_active, note, panel_label, panel_order)
+           VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`
         )
-        .run(wall.id, nextVersion, saved.filename, saved.width, saved.height, note);
+        .run(
+          wall.id,
+          nextVersion,
+          saved.filename,
+          saved.width,
+          saved.height,
+          note,
+          panelLabel,
+          panelOrder
+        );
       db.exec('COMMIT');
 
       const snapshot = db
         .prepare(
-          `SELECT id, wall_id, version, image_filename, width, height, is_active, note, created_at
+          `SELECT id, wall_id, version, image_filename, width, height, is_active, note, panel_label, panel_order, created_at
            FROM wall_snapshots WHERE id = ?`
         )
         .get(Number(insertRes.lastInsertRowid)) as Record<string, unknown>;

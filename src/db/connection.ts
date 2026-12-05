@@ -24,5 +24,13 @@ export function openDatabase(dbPath: string): DatabaseSync {
     db.exec('ALTER TABLE wall_holds ADD COLUMN ry REAL');
   }
 
+  const snapCols = db.prepare('PRAGMA table_info(wall_snapshots)').all() as Array<{ name: string }>;
+  if (!snapCols.some((c) => c.name === 'panel_label')) {
+    db.exec("ALTER TABLE wall_snapshots ADD COLUMN panel_label TEXT NOT NULL DEFAULT 'Papan 1'");
+  }
+  if (!snapCols.some((c) => c.name === 'panel_order')) {
+    db.exec('ALTER TABLE wall_snapshots ADD COLUMN panel_order INTEGER NOT NULL DEFAULT 1');
+  }
+
   return db;
 }
