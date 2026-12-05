@@ -104,11 +104,29 @@ export function createSnapshotHoldsRoutes(
       parsed.data.is_active !== undefined ? (parsed.data.is_active ? 1 : 0) : existing.is_active;
     const nextNote = parsed.data.note ?? existing.note;
 
-    db.prepare(
-      `UPDATE wall_snapshots
-       SET panel_label = ?, panel_order = ?, is_active = ?, note = ?
-       WHERE id = ?`
-    ).run(nextLabel, nextOrder, nextActive, nextNote, snapshotId);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (nextActive === 1) {
+        db.prepare(
+          `UPDATE wall_snapshots
+           SET is_active = 0
+           WHERE wall_id = ? AND lower(panel_label) = lower(?) AND id != ?`
+        ).run(existing.wall_id, nextLabel, snapshotId);
+      }
+      db.prepare(
+        `UPDATE wall_snapshots
+         SET panel_label = ?, panel_order = ?, is_active = ?, note = ?
+         WHERE id = ?`
+      ).run(nextLabel, nextOrder, nextActive, nextNote, snapshotId);
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
 
     const row = db
       .prepare(

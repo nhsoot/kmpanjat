@@ -8,6 +8,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../src/db/connection.js';
 import { seedDefaults } from '../src/db/seed.js';
 import { createAuthRoutes } from '../src/routes/auth.js';
+import { createSnapshotHoldsRoutes } from '../src/routes/holds.js';
 import { createWallRoutes, createUploadRoutes } from '../src/routes/walls.js';
 import { saveWallPhoto, UploadRejectedError } from '../src/services/upload.js';
 
@@ -54,6 +55,7 @@ describe('hardened upload door and wall snapshot routes', () => {
     app = new Hono();
     app.route('/api/auth', createAuthRoutes(db));
     app.route('/api/walls', createWallRoutes(db, uploadDir));
+    app.route('/api/snapshots', createSnapshotHoldsRoutes(db));
     app.route('/uploads', createUploadRoutes(uploadDir));
 
     const adminLogin = await app.request('/api/auth/login', {
@@ -283,6 +285,7 @@ describe('hardened upload door and wall snapshot routes', () => {
       body: f2,
     });
     expect(r2.status).toBe(201);
+    const s2 = ((await r2.json()) as { snapshot: { id: number; panel_label: string } }).snapshot;
 
     const wallRes = await app.request('/api/walls/xwasi');
     expect(wallRes.status).toBe(200);
@@ -290,5 +293,59 @@ describe('hardened upload door and wall snapshot routes', () => {
       active_snapshots: Array<{ id: number; panel_label: string; is_active: boolean }>;
     };
     expect(wallBody.active_snapshots.map((s) => s.panel_label)).toEqual(['Papan 1', 'Corner']);
+
+    const png3 = await makePngBuffer(64, 64);
+    const f3 = new FormData();
+    f3.append('image', new Blob([new Uint8Array(png3)], { type: 'image/png' }), 'p1-v3.png');
+    f3.append('panel_label', 'Papan 1');
+    f3.append('panel_order', '1');
+    const r3 = await app.request('/api/walls/xwasi/snapshots', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: f3,
+    });
+    expect(r3.status).toBe(201);
+    const s3 = ((await r3.json()) as { snapshot: { id: number; is_active: boolean } }).snapshot;
+    expect(s3.is_active).toBe(true);
+
+    const patchS1 = await app.request(`/api/snapshots/${s1.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ panel_label: 'Papan 1', panel_order: 1, is_active: true }),
+    });
+    expect(patchS1.status).toBe(200);
+    const patchedS1 = (
+      (await patchS1.json()) as { snapshot: { id: number; is_active: boolean; panel_label: string } }
+    ).snapshot;
+    expect(patchedS1.is_active).toBe(true);
+
+    const wallAfterReactivate = (await (await app.request('/api/walls/xwasi')).json()) as {
+      active_snapshots: Array<{ id: number; panel_label: string; is_active: boolean }>;
+    };
+    const activePapan1 = wallAfterReactivate.active_snapshots.filter(
+      (s) => s.panel_label === 'Papan 1'
+    );
+    expect(activePapan1.map((s) => s.id)).toEqual([s1.id]);
+
+    const patchS2 = await app.request(`/api/snapshots/${s2.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ panel_label: 'Papan 3', panel_order: 3 }),
+    });
+    expect(patchS2.status).toBe(200);
+
+    const wallAfterRename = (await (await app.request('/api/walls/xwasi')).json()) as {
+      active_snapshots: Array<{ id: number; panel_label: string; is_active: boolean }>;
+    };
+    expect(wallAfterRename.active_snapshots.map((s) => s.panel_label)).toEqual([
+      'Papan 1',
+      'Papan 3',
+    ]);
   });
 });
