@@ -18,6 +18,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   const problemId = Number(id);
 
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState<number | null>(null);
   const [snapshotHolds, setSnapshotHolds] = useState<WallHold[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,12 +40,6 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
     try {
       const res = await api.getProblem(problemId);
       setProblem(res.problem);
-      try {
-        const holdsRes = await api.getSnapshotHolds(res.problem.snapshot_id);
-        setSnapshotHolds(holdsRes.holds);
-      } catch {
-        setSnapshotHolds([]);
-      }
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal memuat jalur');
@@ -58,8 +53,33 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
     void loadProblem();
   }, [loadProblem, user?.id]);
 
+  const usedSnapshots = useMemo(
+    () => (problem ? (problem.snapshots?.length ? problem.snapshots : [problem.snapshot]) : []),
+    [problem]
+  );
+
+  const currentSnapshot = useMemo(
+    () =>
+      usedSnapshots.find((s) => s.id === selectedSnapshotId) ??
+      usedSnapshots[0] ??
+      problem?.snapshot ??
+      null,
+    [usedSnapshots, selectedSnapshotId, problem]
+  );
+
+  useEffect(() => {
+    if (!currentSnapshot) {
+      setSnapshotHolds([]);
+      return;
+    }
+    api
+      .getSnapshotHolds(currentSnapshot.id)
+      .then((res) => setSnapshotHolds(res.holds))
+      .catch(() => setSnapshotHolds([]));
+  }, [currentSnapshot?.id]);
+
   const canvasHolds: CanvasHoldItem[] = useMemo(() => {
-    if (!problem) return [];
+    if (!problem || !currentSnapshot) return [];
     if (snapshotHolds.length > 0) {
       return snapshotHolds.map((h) => ({
         id: h.id,
@@ -71,16 +91,18 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
         status: h.status,
       }));
     }
-    return problem.holds.map((h) => ({
-      id: h.hold_id,
-      x: h.x,
-      y: h.y,
-      radius: h.radius,
-      rx: h.rx ?? null,
-      ry: h.ry ?? null,
-      status: h.status,
-    }));
-  }, [problem, snapshotHolds]);
+    return problem.holds
+      .filter((h) => !h.snapshot_id || h.snapshot_id === currentSnapshot.id)
+      .map((h) => ({
+        id: h.hold_id,
+        x: h.x,
+        y: h.y,
+        radius: h.radius,
+        rx: h.rx ?? null,
+        ry: h.ry ?? null,
+        status: h.status,
+      }));
+  }, [problem, currentSnapshot, snapshotHolds]);
 
   const selectedHolds = useMemo(() => {
     const map = new Map<number, CanvasHoldSelection>();
@@ -149,7 +171,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   }
 
   if (loading) return <div className="card muted">Memuat detail jalur...</div>;
-  if (!problem) return <div className="error-box">{error ?? 'Jalur tidak ditemukan'}</div>;
+  if (!problem || !currentSnapshot) return <div className="error-box">{error ?? 'Jalur tidak ditemukan'}</div>;
 
   const canFlash = !problem.my_attempts || problem.my_attempts.count === 0;
   const canManage = user && (user.id === problem.setter.id || user.role === 'admin');
@@ -184,11 +206,30 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
         </span>
       </div>
 
-      <div className="card stack" style={{ padding: 8 }}>
+      <div className="card stack" style={{ padding: 8, gap: 6 }}>
+        {usedSnapshots.length > 1 && (
+          <div className="row-wrap" role="tablist" aria-label="Papan Jalur">
+            {usedSnapshots.map((snap) => {
+              const cnt =
+                snap.hold_count ??
+                problem.holds.filter((h) => h.snapshot_id === snap.id).length;
+              return (
+                <button
+                  key={snap.id}
+                  type="button"
+                  className={`chip ${currentSnapshot.id === snap.id ? 'active' : ''}`}
+                  onClick={() => setSelectedSnapshotId(snap.id)}
+                >
+                  {snap.panel_label} ({cnt})
+                </button>
+              );
+            })}
+          </div>
+        )}
         <WallCanvas
-          imageUrl={problem.snapshot.image_url}
-          width={problem.snapshot.width}
-          height={problem.snapshot.height}
+          imageUrl={currentSnapshot.image_url}
+          width={currentSnapshot.width}
+          height={currentSnapshot.height}
           holds={canvasHolds}
           selectedHolds={selectedHolds}
           dimUnselected={true}
@@ -207,7 +248,8 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
           <div className="row-wrap" style={{ padding: '2px 4px' }}>
             {problem.holds.map((h) => (
               <span key={h.hold_id} className="badge">
-                #{h.step_order} ({h.role})
+                #{h.step_order} ({h.role}
+                {usedSnapshots.length > 1 && h.panel_label ? ` • ${h.panel_label}` : ''})
               </span>
             ))}
           </div>

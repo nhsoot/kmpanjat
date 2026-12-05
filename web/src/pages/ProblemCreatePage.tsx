@@ -43,12 +43,23 @@ export function ProblemCreatePage({
 
   const [brushRole, setBrushRole] = useState<HoldRole | 'erase'>('start');
   const [draftHolds, setDraftHolds] = useState<DraftHold[]>([]);
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState<number | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const loadedRemixIdRef = useRef<number | null>(null);
 
-  const activeSnapshot = wallData?.active_snapshot ?? null;
+  const activeSnapshots = useMemo(
+    () =>
+      wallData?.active_snapshots?.length
+        ? wallData.active_snapshots
+        : wallData?.active_snapshot
+          ? [wallData.active_snapshot]
+          : [],
+    [wallData]
+  );
+  const currentSnapshot =
+    activeSnapshots.find((s) => s.id === selectedSnapshotId) ?? activeSnapshots[0] ?? null;
   const wallHolds = wallData?.holds ?? [];
   const grades = wallData?.grades ?? [];
 
@@ -162,7 +173,6 @@ export function ProblemCreatePage({
         name,
         description,
         grade_id: gradeId === '' ? undefined : gradeId,
-        snapshot_id: activeSnapshot?.id,
         parent_problem_id: parentProblemId,
         mode,
         holds: draftHolds,
@@ -175,7 +185,7 @@ export function ProblemCreatePage({
     }
   }
 
-  if (!activeSnapshot || wallHolds.length === 0) {
+  if (!currentSnapshot || wallHolds.length === 0) {
     return (
       <div className="card stack">
         <strong>Wall Belum Siap</strong>
@@ -184,6 +194,16 @@ export function ProblemCreatePage({
         </p>
       </div>
     );
+  }
+
+  const currentPanelHolds = wallHolds.filter((h) => h.snapshot_id === currentSnapshot.id);
+  const holdIdToSnapshotId = new Map(wallHolds.map((h) => [h.id, h.snapshot_id]));
+  const countBySnapshot = new Map<number, number>();
+  for (const d of draftHolds) {
+    const sid = holdIdToSnapshotId.get(d.hold_id);
+    if (sid !== undefined) {
+      countBySnapshot.set(sid, (countBySnapshot.get(sid) ?? 0) + 1);
+    }
   }
 
   const startCount = draftHolds.filter((h) => h.role === 'start').length;
@@ -277,11 +297,29 @@ export function ProblemCreatePage({
       </div>
 
       <div className="card stack" style={{ padding: 8, gap: 6 }}>
+        {activeSnapshots.length > 1 && (
+          <div className="row-wrap" role="tablist" aria-label="Pilih Papan Wall">
+            {activeSnapshots.map((snap) => {
+              const cnt = countBySnapshot.get(snap.id) ?? 0;
+              return (
+                <button
+                  key={snap.id}
+                  type="button"
+                  className={`chip ${currentSnapshot.id === snap.id ? 'active' : ''}`}
+                  onClick={() => setSelectedSnapshotId(snap.id)}
+                >
+                  {snap.panel_label}
+                  {cnt > 0 ? ` (${cnt})` : ''}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <WallCanvas
-          imageUrl={activeSnapshot.image_url}
-          width={activeSnapshot.width}
-          height={activeSnapshot.height}
-          holds={wallHolds}
+          imageUrl={currentSnapshot.image_url}
+          width={currentSnapshot.width}
+          height={currentSnapshot.height}
+          holds={currentPanelHolds}
           selectedHolds={selectionMap}
           headerLeft={
             <span className="muted" style={{ fontSize: '0.75rem' }}>
