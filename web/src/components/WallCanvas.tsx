@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type WheelEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type WheelEvent,
+} from 'react';
 import {
   clampTransform,
   clientToNormalized,
@@ -40,6 +48,7 @@ interface WallCanvasProps {
   dimUnselected?: boolean;
   highlightHoldId?: number | null;
   showLegend?: boolean;
+  headerLeft?: ReactNode;
   onHoldClick?: (holdId: number) => void;
   onStagedHoldClick?: (index: number) => void;
   onBackgroundClick?: (coords: { x: number; y: number }) => void;
@@ -68,6 +77,7 @@ export function WallCanvas({
   dimUnselected = false,
   highlightHoldId = null,
   showLegend = false,
+  headerLeft,
   onHoldClick,
   onStagedHoldClick,
   onBackgroundClick,
@@ -258,17 +268,9 @@ export function WallCanvas({
   }
 
   return (
-    <div
-      ref={wrapRef}
-      className={`wall-canvas-wrap${isZoomed ? ' is-zoomed' : ''}`}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerEnd}
-      onPointerCancel={handlePointerEnd}
-      onWheel={handleWheel}
-    >
+    <div className="wall-canvas-outer">
       <div className="wall-canvas-top-bar">
-        {showLegend && (
+        {showLegend ? (
           <div className="wall-legend-pill">
             <span className="row" style={{ gap: 4 }}>
               <span className="grade-dot" style={{ background: 'var(--start)' }} />
@@ -287,6 +289,8 @@ export function WallCanvas({
               Top
             </span>
           </div>
+        ) : (
+          headerLeft ?? <span />
         )}
         <div className="wall-zoom-bar">
           <button
@@ -321,7 +325,16 @@ export function WallCanvas({
         </div>
       </div>
       <div
-        className="wall-canvas-stage"
+        ref={wrapRef}
+        className={`wall-canvas-wrap${isZoomed ? ' is-zoomed' : ''}`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onWheel={handleWheel}
+      >
+        <div
+          className="wall-canvas-stage"
         style={{
           transform: `translate(${transform.tx}px, ${transform.ty}px) scale(${transform.scale})`,
         }}
@@ -452,7 +465,7 @@ export function WallCanvas({
                 {sel && !isRemoved && sel.role === 'start' && !sel.step_order && (
                   <text
                     x={cx}
-                    y={cy - ry - 8}
+                    y={cy - ry < 26 ? cy + ry + 18 : cy - ry - 8}
                     textAnchor="middle"
                     fill="#22c55e"
                     fontSize="18"
@@ -468,7 +481,7 @@ export function WallCanvas({
                 {sel && !isRemoved && sel.role === 'top' && !sel.step_order && (
                   <text
                     x={cx}
-                    y={cy - ry - 8}
+                    y={cy - ry < 26 ? cy + ry + 18 : cy - ry - 8}
                     textAnchor="middle"
                     fill="#ef4444"
                     fontSize="18"
@@ -547,6 +560,7 @@ export function WallCanvas({
           })}
         </svg>
       </div>
+    </div>
     </div>
   );
 }

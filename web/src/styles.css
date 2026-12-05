@@ -549,33 +549,30 @@ textarea {
   will-change: transform;
 }
 
-.wall-canvas-top-bar {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  right: 8px;
-  z-index: 5;
+.wall-canvas-outer {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.wall-canvas-top-bar {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  pointer-events: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 2px;
 }
 
 .wall-legend-pill {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px 7px;
-  border-radius: var(--radius-btn);
-  background: rgba(3, 5, 3, 0.82);
-  backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 0.66rem;
+  gap: 8px;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--text);
-  pointer-events: none;
 }
 
 .wall-zoom-bar {
@@ -586,10 +583,8 @@ textarea {
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius-btn);
-  background: rgba(3, 5, 3, 0.86);
-  backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  pointer-events: auto;
+  background: var(--surface-input);
+  border: 1px solid var(--border-divider);
 }
 
 .wall-zoom-icon-btn {

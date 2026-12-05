@@ -277,20 +277,17 @@ export function ProblemCreatePage({
       </div>
 
       <div className="card stack" style={{ padding: 8, gap: 6 }}>
-        <div className="row" style={{ justifyContent: 'space-between', paddingInline: 2 }}>
-          <span className="muted" style={{ fontSize: '0.76rem' }}>
-            {mode === 'addon' ? 'Tap berurut (Add-On)' : 'Tap hold di foto wall'}
-          </span>
-          <span className="muted" style={{ fontSize: '0.76rem' }}>
-            Dipilih: {draftHolds.length} hold • S:{startCount} • T:{topCount}
-          </span>
-        </div>
         <WallCanvas
           imageUrl={activeSnapshot.image_url}
           width={activeSnapshot.width}
           height={activeSnapshot.height}
           holds={wallHolds}
           selectedHolds={selectionMap}
+          headerLeft={
+            <span className="muted" style={{ fontSize: '0.75rem' }}>
+              Dipilih: {draftHolds.length} hold • S:{startCount} • T:{topCount}
+            </span>
+          }
           onHoldClick={handleHoldTap}
         />
       </div>
