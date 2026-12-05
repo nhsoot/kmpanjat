@@ -58,10 +58,13 @@ export function ProblemCreatePage({
           : [],
     [wallData]
   );
-  const currentSnapshot =
-    activeSnapshots.find((s) => s.id === selectedSnapshotId) ?? activeSnapshots[0] ?? null;
   const wallHolds = wallData?.holds ?? [];
   const grades = wallData?.grades ?? [];
+  const currentSnapshot =
+    activeSnapshots.find((s) => s.id === selectedSnapshotId) ??
+    activeSnapshots.find((s) => wallHolds.some((h) => h.snapshot_id === s.id)) ??
+    activeSnapshots[0] ??
+    null;
 
   useEffect(() => {
     if (gradeId === '' && grades.length > 0) {
@@ -298,7 +301,7 @@ export function ProblemCreatePage({
 
       <div className="card stack" style={{ padding: 8, gap: 6 }}>
         {activeSnapshots.length > 1 && (
-          <div className="row-wrap" role="tablist" aria-label="Pilih Papan Wall">
+          <div className="filter-strip" role="tablist" aria-label="Pilih Papan Wall">
             {activeSnapshots.map((snap) => {
               const cnt = countBySnapshot.get(snap.id) ?? 0;
               return (

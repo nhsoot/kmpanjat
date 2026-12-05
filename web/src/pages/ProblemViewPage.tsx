@@ -58,30 +58,49 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
     [problem]
   );
 
+  const defaultSnapshotId = useMemo(() => {
+    if (!problem) return null;
+    return (
+      problem.holds.find((h) => h.role === 'start')?.snapshot_id ??
+      problem.snapshot_id ??
+      usedSnapshots[0]?.id ??
+      null
+    );
+  }, [problem, usedSnapshots]);
+
   const currentSnapshot = useMemo(
     () =>
-      usedSnapshots.find((s) => s.id === selectedSnapshotId) ??
+      usedSnapshots.find((s) => s.id === (selectedSnapshotId ?? defaultSnapshotId)) ??
       usedSnapshots[0] ??
       problem?.snapshot ??
       null,
-    [usedSnapshots, selectedSnapshotId, problem]
+    [usedSnapshots, selectedSnapshotId, defaultSnapshotId, problem]
   );
 
   useEffect(() => {
+    setSnapshotHolds([]);
     if (!currentSnapshot) {
-      setSnapshotHolds([]);
       return;
     }
+    let cancelled = false;
     api
       .getSnapshotHolds(currentSnapshot.id)
-      .then((res) => setSnapshotHolds(res.holds))
-      .catch(() => setSnapshotHolds([]));
+      .then((res) => {
+        if (!cancelled) setSnapshotHolds(res.holds);
+      })
+      .catch(() => {
+        if (!cancelled) setSnapshotHolds([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [currentSnapshot?.id]);
 
   const canvasHolds: CanvasHoldItem[] = useMemo(() => {
     if (!problem || !currentSnapshot) return [];
-    if (snapshotHolds.length > 0) {
-      return snapshotHolds.map((h) => ({
+    const panelSnapHolds = snapshotHolds.filter((h) => h.snapshot_id === currentSnapshot.id);
+    if (panelSnapHolds.length > 0) {
+      return panelSnapHolds.map((h) => ({
         id: h.id,
         x: h.x,
         y: h.y,
@@ -108,10 +127,12 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
     const map = new Map<number, CanvasHoldSelection>();
     if (!problem) return map;
     for (const h of problem.holds) {
-      map.set(h.hold_id, { role: h.role, step_order: h.step_order });
+      if (!currentSnapshot || !h.snapshot_id || h.snapshot_id === currentSnapshot.id) {
+        map.set(h.hold_id, { role: h.role, step_order: h.step_order });
+      }
     }
     return map;
-  }, [problem]);
+  }, [problem, currentSnapshot]);
 
   async function submitAttempt(outcome: AttemptOutcome) {
     if (!problem) return;
@@ -208,11 +229,12 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
 
       <div className="card stack" style={{ padding: 8, gap: 6 }}>
         {usedSnapshots.length > 1 && (
-          <div className="row-wrap" role="tablist" aria-label="Papan Jalur">
+          <div className="filter-strip" role="tablist" aria-label="Papan Jalur">
             {usedSnapshots.map((snap) => {
-              const cnt =
-                snap.hold_count ??
-                problem.holds.filter((h) => h.snapshot_id === snap.id).length;
+              const snapHolds = problem.holds.filter((h) => h.snapshot_id === snap.id);
+              const cnt = snap.hold_count ?? snapHolds.length;
+              const hasStartOnSnap = snapHolds.some((h) => h.role === 'start');
+              const hasTopOnSnap = snapHolds.some((h) => h.role === 'top');
               return (
                 <button
                   key={snap.id}
@@ -220,6 +242,12 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
                   className={`chip ${currentSnapshot.id === snap.id ? 'active' : ''}`}
                   onClick={() => setSelectedSnapshotId(snap.id)}
                 >
+                  {hasStartOnSnap && (
+                    <span className="grade-dot" style={{ background: '#22c55e' }} title="Start" />
+                  )}
+                  {hasTopOnSnap && (
+                    <span className="grade-dot" style={{ background: '#ef4444' }} title="Top" />
+                  )}
                   {snap.panel_label} ({cnt})
                 </button>
               );
