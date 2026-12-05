@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import { api, ApiError } from '../api.ts';
 import { WallCanvas } from '../components/WallCanvas.tsx';
@@ -67,23 +67,26 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
 
   const currentSnapshot =
     activeSnapshots.find((s) => s.id === selectedSnapshotId) ?? activeSnapshots[0] ?? null;
-
-  const loadSnapshotHolds = useCallback(async () => {
-    if (!currentSnapshot) {
-      setSnapshotHolds([]);
-      return;
-    }
-    try {
-      const res = await api.getSnapshotHolds(currentSnapshot.id);
-      setSnapshotHolds(res.holds);
-    } catch (err) {
-      if (err instanceof ApiError) setErrorMsg(err.message);
-    }
-  }, [currentSnapshot]);
+  const currentSnapshotId = currentSnapshot?.id ?? null;
 
   useEffect(() => {
-    void loadSnapshotHolds();
-  }, [loadSnapshotHolds]);
+    setSnapshotHolds([]);
+    if (!currentSnapshotId) {
+      return;
+    }
+    let cancelled = false;
+    api
+      .getSnapshotHolds(currentSnapshotId)
+      .then((res) => {
+        if (!cancelled) setSnapshotHolds(res.holds);
+      })
+      .catch((err) => {
+        if (!cancelled && err instanceof ApiError) setErrorMsg(err.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentSnapshotId]);
 
   const selectedHold = snapshotHolds.find((h) => h.id === selectedHoldId) ?? null;
 
@@ -125,6 +128,9 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       );
       setNote('');
       setSelectedFile(null);
+      setSnapshotHolds([]);
+      setStagedHolds([]);
+      setSelectedHoldId(null);
       setSelectedSnapshotId(res.snapshot.id);
       await onWallUpdated();
       setStatusMsg(
@@ -412,8 +418,9 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               {[
                 { label: 'Papan 1', order: 1 },
                 { label: 'Papan 2', order: 2 },
-                { label: 'Corner', order: 3 },
-                { label: 'Overhang', order: 4 },
+                { label: 'Papan 3', order: 3 },
+                { label: 'Corner', order: 4 },
+                { label: 'Overhang', order: 5 },
               ].map((preset) => (
                 <button
                   key={preset.label}
@@ -575,7 +582,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
           </div>
 
           {activeSnapshots.length > 1 && (
-            <div className="row-wrap" role="tablist" aria-label="Pilih Papan Kalibrasi">
+            <div className="filter-strip" role="tablist" aria-label="Pilih Papan Kalibrasi">
               {activeSnapshots.map((snap) => (
                 <button
                   key={snap.id}
@@ -583,6 +590,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                   className={`chip ${currentSnapshot?.id === snap.id ? 'active' : ''}`}
                   onClick={() => {
                     setSelectedSnapshotId(snap.id);
+                    setSnapshotHolds([]);
                     setStagedHolds([]);
                     setSelectedHoldId(null);
                   }}
