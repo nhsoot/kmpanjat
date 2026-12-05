@@ -2,6 +2,13 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import { api, ApiError } from '../api.ts';
 import { WallCanvas } from '../components/WallCanvas.tsx';
+import {
+  acceptedOnly,
+  rejectedCount,
+  restoreAll,
+  toggleRejected,
+  type StagedDraft,
+} from '../lib/stagedHolds.ts';
 import type { AuthUser, Grade, WallDetailResponse, WallHold, WallSnapshot } from '../types.ts';
 
 interface AdminPageProps {
@@ -21,9 +28,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<number | null>(null);
 
   const [snapshotHolds, setSnapshotHolds] = useState<WallHold[]>([]);
-  const [stagedHolds, setStagedHolds] = useState<
-    Array<{ x: number; y: number; radius: number; rx?: number | null; ry?: number | null }>
-  >([]);
+  const [stagedBySnapshot, setStagedBySnapshot] = useState<Record<number, StagedDraft[]>>({});
   const [savingStaged, setSavingStaged] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [resettingHolds, setResettingHolds] = useState(false);
@@ -68,6 +73,24 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const currentSnapshot =
     activeSnapshots.find((s) => s.id === selectedSnapshotId) ?? activeSnapshots[0] ?? null;
   const currentSnapshotId = currentSnapshot?.id ?? null;
+  const stagedHolds = useMemo(
+    () => (currentSnapshotId != null ? (stagedBySnapshot[currentSnapshotId] ?? []) : []),
+    [stagedBySnapshot, currentSnapshotId]
+  );
+  const stagedRejected = rejectedCount(stagedHolds);
+  const stagedAcceptedCount = stagedHolds.length - stagedRejected;
+
+  function updateStaged(snapshotId: number | null, fn: (prev: StagedDraft[]) => StagedDraft[]) {
+    if (snapshotId == null) return;
+    setStagedBySnapshot((all) => {
+      const next = fn(all[snapshotId] ?? []);
+      const { [snapshotId]: _old, ...rest } = all;
+      return next.length > 0 ? { ...rest, [snapshotId]: next } : rest;
+    });
+  }
+  function setStagedHolds(fn: StagedDraft[] | ((prev: StagedDraft[]) => StagedDraft[])) {
+    updateStaged(currentSnapshotId, typeof fn === 'function' ? fn : () => fn);
+  }
 
   useEffect(() => {
     setSnapshotHolds([]);
@@ -183,7 +206,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   }
 
   function handleStagedHoldClick(index: number) {
-    setStagedHolds((prev) => prev.filter((_, idx) => idx !== index));
+    setStagedHolds((prev) => toggleRejected(prev, index));
   }
 
   async function handleAutoDetectHolds() {
@@ -192,7 +215,8 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     setStatusMsg(null);
     setDetecting(true);
     try {
-      const res = await api.detectSnapshotHolds(currentSnapshot.id);
+      const detectSnapId = currentSnapshot.id;
+      const res = await api.detectSnapshotHolds(detectSnapId);
       setToolMode('add');
       if (res.candidates.length === 0) {
         setStatusMsg(
@@ -201,11 +225,11 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
             : 'Tidak ada hold baru terdeteksi.'
         );
       } else {
-        setStagedHolds((prev) => [...prev, ...res.candidates]);
+        updateStaged(detectSnapId, (prev) => [...prev, ...res.candidates]);
         const skipNote =
           res.skipped_existing > 0 ? ` (${res.skipped_existing} sudah ada, dilewati)` : '';
         setStatusMsg(
-          `Auto-deteksi menemukan ${res.candidates.length} kandidat hold${skipNote}. Tap lingkaran biru untuk hapus yang meleset, tap foto untuk tambah, lalu klik Simpan Hold Baru.`
+          `Auto-deteksi menemukan ${res.candidates.length} kandidat hold${skipNote}. Tap lingkaran biru untuk menolak yang meleset (tap lagi untuk pulihkan), tap foto untuk tambah, lalu klik Simpan Hold Baru.`
         );
       }
     } catch (err) {
@@ -216,12 +240,12 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   }
 
   async function handleSaveStagedHolds() {
-    if (!currentSnapshot || stagedHolds.length === 0) return;
+    if (!currentSnapshot || stagedAcceptedCount === 0) return;
     setErrorMsg(null);
     setStatusMsg(null);
     setSavingStaged(true);
     try {
-      const res = await api.addSnapshotHolds(currentSnapshot.id, stagedHolds);
+      const res = await api.addSnapshotHolds(currentSnapshot.id, acceptedOnly(stagedHolds));
       setSnapshotHolds((prev) => [...prev, ...res.holds]);
       setStagedHolds([]);
       await onWallUpdated();
@@ -591,7 +615,6 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                   onClick={() => {
                     setSelectedSnapshotId(snap.id);
                     setSnapshotHolds([]);
-                    setStagedHolds([]);
                     setSelectedHoldId(null);
                   }}
                 >
@@ -670,7 +693,9 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               <div className="warn-box stack" style={{ gap: 8 }}>
                 <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <span>
-                    <strong>{stagedHolds.length} hold draft</strong> — tap lingkaran biru untuk hapus, tap foto untuk tambah
+                    <strong>{stagedAcceptedCount} hold draft</strong>
+                    {stagedRejected > 0 && <> · {stagedRejected} ditolak</>} — tap lingkaran biru untuk tolak
+                    (tap lagi untuk pulihkan), tap foto untuk tambah
                   </span>
                   <div className="row">
                     <button
@@ -681,6 +706,16 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                     >
                       Undo
                     </button>
+                    {stagedRejected > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setStagedHolds((prev) => restoreAll(prev))}
+                        disabled={savingStaged}
+                      >
+                        Pulihkan semua
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -693,9 +728,9 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                       type="button"
                       className="btn btn-primary btn-sm"
                       onClick={() => void handleSaveStagedHolds()}
-                      disabled={savingStaged}
+                      disabled={savingStaged || stagedAcceptedCount === 0}
                     >
-                      {savingStaged ? 'Menyimpan...' : 'Simpan Hold Baru'}
+                      {savingStaged ? 'Menyimpan...' : `Simpan Hold Baru (${stagedAcceptedCount})`}
                     </button>
                   </div>
                 </div>

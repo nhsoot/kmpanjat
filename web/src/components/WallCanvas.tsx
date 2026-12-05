@@ -36,6 +36,7 @@ export interface StagedHoldItem {
   radius: number;
   rx?: number | null;
   ry?: number | null;
+  rejected?: boolean;
 }
 
 interface WallCanvasProps {
@@ -550,11 +551,21 @@ export function WallCanvas({
                   cy={cy}
                   rx={rx}
                   ry={ry}
-                  fill="rgba(56, 189, 248, 0.25)"
-                  stroke="#38bdf8"
-                  strokeWidth={4}
-                  strokeDasharray="6 4"
+                  fill={hold.rejected ? 'rgba(239, 68, 68, 0.08)' : 'rgba(56, 189, 248, 0.25)'}
+                  stroke={hold.rejected ? '#ef4444' : '#38bdf8'}
+                  strokeWidth={hold.rejected ? 3 : 4}
+                  strokeDasharray={hold.rejected ? '3 6' : '6 4'}
+                  opacity={hold.rejected ? 0.7 : 1}
                 />
+                {hold.rejected && (
+                  <path
+                    d={`M ${cx - rx * 0.45} ${cy - ry * 0.45} L ${cx + rx * 0.45} ${cy + ry * 0.45} M ${cx + rx * 0.45} ${cy - ry * 0.45} L ${cx - rx * 0.45} ${cy + ry * 0.45}`}
+                    stroke="#ef4444"
+                    strokeWidth={4}
+                    strokeLinecap="round"
+                    opacity={0.85}
+                  />
+                )}
               </g>
             );
           })}
