@@ -480,6 +480,14 @@ button,
   pointer-events: none;
 }
 
+.route-visual-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
 .route-visual-send {
   padding: 2px 6px;
   border-radius: 999px;
@@ -615,6 +623,50 @@ button,
   background: rgba(239, 68, 68, 0.16);
   color: #fecaca;
   border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.status-pill-flash {
+  background: rgba(250, 204, 21, 0.18);
+  color: #facc15;
+  border: 1px solid rgba(250, 204, 21, 0.35);
+}
+
+.status-pill-send {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.status-pill-try {
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.watchlist-icon-btn {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+.watchlist-icon-btn:hover {
+  color: var(--text);
+}
+
+.watchlist-icon-btn.active {
+  color: var(--warning);
+  border-color: rgba(250, 204, 21, 0.45);
+  background: rgba(250, 204, 21, 0.12);
 }
 
 .btn {

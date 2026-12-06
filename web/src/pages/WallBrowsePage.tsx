@@ -1,17 +1,20 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api.ts';
 import { ProblemThumbnail } from '../components/ProblemThumbnail.tsx';
-import type { ProblemMode, ProblemSummary, WallDetailResponse } from '../types.ts';
+import type { AuthUser, ProblemMode, ProblemSummary, WallDetailResponse } from '../types.ts';
 
 interface WallBrowsePageProps {
+  user: AuthUser | null;
   wallData: WallDetailResponse | null;
+  onOpenAuth: () => void;
 }
 
 const numFmt = new Intl.NumberFormat('id-ID');
 const VIEW_STORAGE_KEY = 'kmpanjat_browse_view';
 
 type BrowseViewMode = 'list' | 'card';
+type SortMode = 'newest' | 'sends' | 'grade_asc' | 'grade_desc';
 
 function loadInitialViewMode(): BrowseViewMode {
   try {
@@ -21,17 +24,88 @@ function loadInitialViewMode(): BrowseViewMode {
   }
 }
 
-export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
+function StatusPill({ status }: { status: ProblemSummary['my_status'] }) {
+  if (!status) return null;
+  if (status === 'flashed') return <span className="tag-pill status-pill-flash">Flash</span>;
+  if (status === 'sent') return <span className="tag-pill status-pill-send">Send</span>;
+  return <span className="tag-pill status-pill-try">Try</span>;
+}
+
+function WatchlistButton({
+  active,
+  onClick,
+  className = '',
+}: {
+  active: boolean;
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={`watchlist-icon-btn ${active ? 'active' : ''} ${className}`}
+      onClick={onClick}
+      aria-pressed={active}
+      aria-label={active ? 'Hapus dari Watchlist' : 'Simpan ke Watchlist'}
+      title={active ? 'Hapus dari Watchlist' : 'Simpan ke Watchlist'}
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill={active ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m12 3.6 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
+      </svg>
+    </button>
+  );
+}
+
+export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePageProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [problems, setProblems] = useState<ProblemSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<BrowseViewMode>(loadInitialViewMode);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const [q, setQ] = useState('');
-  const [gradeId, setGradeId] = useState<number | ''>('');
-  const [mode, setMode] = useState<ProblemMode | ''>('');
-  const [unclaimedFa, setUnclaimedFa] = useState(false);
-  const [sort, setSort] = useState<'newest' | 'sends' | 'grade_asc' | 'grade_desc'>('newest');
+  const q = searchParams.get('q') ?? '';
+  const gradeParam = Number(searchParams.get('grade'));
+  const gradeId: number | '' = Number.isInteger(gradeParam) && gradeParam > 0 ? gradeParam : '';
+  const modeParam = searchParams.get('mode');
+  const mode: ProblemMode | '' = modeParam === 'normal' || modeParam === 'addon' ? modeParam : '';
+  const unclaimedFa = searchParams.get('fa') === '1';
+  const watchlistOnly = searchParams.get('watchlist') === '1';
+  const unsentOnly = searchParams.get('unsent') === '1';
+  const sortParam = searchParams.get('sort');
+  const sort: SortMode =
+    sortParam === 'sends' || sortParam === 'grade_asc' || sortParam === 'grade_desc'
+      ? sortParam
+      : 'newest';
+
+  const [searchInput, setSearchInput] = useState(q);
+
+  const updateParam = useCallback(
+    (key: string, value: string | null) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value === null || value === '') next.delete(key);
+          else next.set(key, value);
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
 
   function updateViewMode(next: BrowseViewMode) {
     setViewMode(next);
@@ -42,6 +116,20 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
     }
   }
 
+  // Sync the input only when the URL query changes from outside while the box is idle.
+  useEffect(() => {
+    if (document.activeElement === searchRef.current) return;
+    setSearchInput(q);
+  }, [q]);
+
+  // Debounce typing into the URL so every keystroke does not refetch.
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === q) return;
+    const timer = setTimeout(() => updateParam('q', trimmed || null), 250);
+    return () => clearTimeout(timer);
+  }, [searchInput, q, updateParam]);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -50,6 +138,8 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
         grade_id: gradeId === '' ? undefined : gradeId,
         mode,
         unclaimed_fa: unclaimedFa,
+        watchlist: watchlistOnly,
+        unsent: unsentOnly,
         q,
         sort,
       })
@@ -57,6 +147,7 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
         if (active) {
           setProblems(res.problems);
           setError(null);
+          setHasLoaded(true);
         }
       })
       .catch((err) => {
@@ -70,7 +161,40 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
     return () => {
       active = false;
     };
-  }, [gradeId, mode, unclaimedFa, q, sort]);
+  }, [gradeId, mode, unclaimedFa, watchlistOnly, unsentOnly, q, sort, user?.id, refreshKey]);
+
+  async function toggleWatchlist(e: MouseEvent<HTMLButtonElement>, problem: ProblemSummary) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!user) {
+      onOpenAuth();
+      return;
+    }
+    const next = !problem.in_watchlist;
+    setProblems((prev) => {
+      if (next) return prev.map((p) => (p.id === problem.id ? { ...p, in_watchlist: true } : p));
+      const updated = prev.map((p) =>
+        p.id === problem.id ? { ...p, in_watchlist: false } : p
+      );
+      return watchlistOnly ? updated.filter((p) => p.id !== problem.id) : updated;
+    });
+    try {
+      if (next) await api.addWatchlist(problem.id);
+      else await api.removeWatchlist(problem.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Gagal memperbarui Watchlist');
+      setRefreshKey((k) => k + 1);
+    }
+  }
+
+  const hasActiveFilters = Boolean(
+    q || gradeId !== '' || mode !== '' || unclaimedFa || watchlistOnly || unsentOnly
+  );
+
+  function resetFilters() {
+    setSearchInput('');
+    setSearchParams({}, { replace: true });
+  }
 
   return (
     <div className="stack">
@@ -92,11 +216,12 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
             <path d="m21 21-4.3-4.3" />
           </svg>
           <input
+            ref={searchRef}
             type="search"
             className="input search-input"
             placeholder="Cari nama jalur atau setter..."
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
           />
         </div>
 
@@ -105,7 +230,7 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
             className="filter-select"
             aria-label="Filter Grade"
             value={gradeId}
-            onChange={(e) => setGradeId(e.target.value ? Number(e.target.value) : '')}
+            onChange={(e) => updateParam('grade', e.target.value || null)}
           >
             <option value="">Grade: Semua</option>
             {(wallData?.grades ?? []).map((g) => (
@@ -119,7 +244,7 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
             className="filter-select"
             aria-label="Filter Mode"
             value={mode}
-            onChange={(e) => setMode(e.target.value as ProblemMode | '')}
+            onChange={(e) => updateParam('mode', e.target.value || null)}
           >
             <option value="">Mode: Semua</option>
             <option value="normal">Normal</option>
@@ -130,9 +255,10 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
             className="filter-select"
             aria-label="Urutkan"
             value={sort}
-            onChange={(e) =>
-              setSort(e.target.value as 'newest' | 'sends' | 'grade_asc' | 'grade_desc')
-            }
+            onChange={(e) => {
+              const value = e.target.value as SortMode;
+              updateParam('sort', value === 'newest' ? null : value);
+            }}
           >
             <option value="newest">Terbaru</option>
             <option value="sends">Terbanyak Send</option>
@@ -143,10 +269,37 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
           <button
             type="button"
             className={`chip ${unclaimedFa ? 'active' : ''}`}
-            onClick={() => setUnclaimedFa((v) => !v)}
+            aria-pressed={unclaimedFa}
+            onClick={() => updateParam('fa', unclaimedFa ? null : '1')}
           >
             Belum FA
           </button>
+
+          <button
+            type="button"
+            className={`chip ${watchlistOnly ? 'active' : ''}`}
+            aria-pressed={watchlistOnly}
+            onClick={() => {
+              if (!user) {
+                onOpenAuth();
+                return;
+              }
+              updateParam('watchlist', watchlistOnly ? null : '1');
+            }}
+          >
+            ★ Watchlist
+          </button>
+
+          {user && (
+            <button
+              type="button"
+              className={`chip ${unsentOnly ? 'active' : ''}`}
+              aria-pressed={unsentOnly}
+              onClick={() => updateParam('unsent', unsentOnly ? null : '1')}
+            >
+              Belum Send
+            </button>
+          )}
         </div>
       </div>
 
@@ -154,7 +307,7 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
         <strong style={{ fontSize: '0.98rem' }}>Jalur</strong>
         <div className="row" style={{ gap: 8 }}>
           <span className="muted tabular-nums" style={{ fontSize: '0.78rem' }}>
-            {loading ? '...' : `${numFmt.format(problems.length)} jalur`}
+            {loading ? 'Memuat...' : `${numFmt.format(problems.length)} jalur`}
           </span>
           <div className="view-toggle" role="group" aria-label="Tampilan daftar jalur">
             <button
@@ -190,14 +343,32 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
 
       {error && <div className="error-box">{error}</div>}
 
-      {loading ? (
+      {!hasLoaded && loading ? (
         <div className="card muted">Memuat jalur...</div>
       ) : problems.length === 0 ? (
         <div className="card stack">
-          <span className="muted">Belum ada jalur yang cocok dengan filter ini.</span>
-          <Link to="/w/xwasi/create" className="btn btn-primary">
-            Buat Jalur Pertama
-          </Link>
+          {watchlistOnly && !user ? (
+            <>
+              <span className="muted">Masuk untuk melihat watchlist jalur kamu.</span>
+              <button type="button" className="btn btn-primary" onClick={onOpenAuth}>
+                Masuk
+              </button>
+            </>
+          ) : hasActiveFilters ? (
+            <>
+              <span className="muted">Tidak ada jalur yang cocok dengan filter ini.</span>
+              <button type="button" className="btn btn-primary" onClick={resetFilters}>
+                Reset Filter
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="muted">Belum ada jalur di wall ini.</span>
+              <Link to="/w/xwasi/create" className="btn btn-primary">
+                Buat Jalur Pertama
+              </Link>
+            </>
+          )}
         </div>
       ) : viewMode === 'card' ? (
         <div className="route-grid">
@@ -210,15 +381,22 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
                   {p.preview && p.preview.panel_count > 1 && (
                     <span className="tag-pill tag-mode">{p.preview.panel_count}P</span>
                   )}
+                  <StatusPill status={p.my_status} />
                   {p.missing_hold_count > 0 ? (
                     <span className="tag-pill tag-warn">⚠ {numFmt.format(p.missing_hold_count)}</span>
                   ) : (
                     p.is_snapshot_outdated && <span className="tag-pill tag-warn">Foto lama</span>
                   )}
                 </div>
-                <span className="route-visual-send tabular-nums">
-                  {numFmt.format(p.send_count)} send
-                </span>
+                <div className="route-visual-actions">
+                  <span className="route-visual-send tabular-nums">
+                    {numFmt.format(p.send_count)} send
+                  </span>
+                  <WatchlistButton
+                    active={Boolean(p.in_watchlist)}
+                    onClick={(e) => void toggleWatchlist(e, p)}
+                  />
+                </div>
               </div>
               <div className="route-visual-scrim">
                 <span className="route-visual-title" title={p.name}>
@@ -257,6 +435,7 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
                     </span>
                     <div className="row" style={{ gap: 5, flexShrink: 0 }}>
                       {p.mode === 'addon' && <span className="tag-pill tag-mode">Add-On</span>}
+                      <StatusPill status={p.my_status} />
                       {p.fa_user ? (
                         <span className="tag-pill tag-fa-done" title={`FA: ${p.fa_user.nickname}`}>
                           FA: {p.fa_user.nickname}
@@ -264,6 +443,10 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
                       ) : (
                         <span className="tag-pill tag-fa-open">FA Terbuka</span>
                       )}
+                      <WatchlistButton
+                        active={Boolean(p.in_watchlist)}
+                        onClick={(e) => void toggleWatchlist(e, p)}
+                      />
                     </div>
                   </div>
 

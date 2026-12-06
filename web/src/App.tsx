@@ -133,7 +133,16 @@ export function App() {
         <main className="app-main">
           <Routes>
             <Route path="/" element={<Navigate to="/w/xwasi" replace />} />
-            <Route path="/w/:slug" element={<WallBrowsePage wallData={wallData} />} />
+            <Route
+              path="/w/:slug"
+              element={
+                <WallBrowsePage
+                  user={user}
+                  wallData={wallData}
+                  onOpenAuth={() => setAuthOpen(true)}
+                />
+              }
+            />
             <Route
               path="/w/:slug/create"
               element={
