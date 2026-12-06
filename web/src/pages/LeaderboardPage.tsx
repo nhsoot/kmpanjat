@@ -49,7 +49,7 @@ export function LeaderboardPage() {
 
   return (
     <div className="stack">
-      <div className="row">
+      <div className="row leaderboard-mobile-tabs">
         <button
           type="button"
           className={`chip ${tab === 'board' ? 'active' : ''}`}
@@ -68,8 +68,8 @@ export function LeaderboardPage() {
 
       {error && <div className="error-box">{error}</div>}
 
-      {tab === 'board' ? (
-        <>
+      <div className="leaderboard-layout">
+        <section className="lb-panel stack" data-active={tab === 'board'}>
           <div className="stat-grid">
             <div className="stat-tile">
               <div className="stat-label">Pemanjat Aktif</div>
@@ -213,50 +213,57 @@ export function LeaderboardPage() {
                 ))}
             </div>
           )}
-        </>
-      ) : loading ? (
-        <div className="card muted">Memuat aktivitas...</div>
-      ) : feed.length === 0 ? (
-        <div className="card muted">Belum ada percobaan tercatat.</div>
-      ) : (
-        <div className="stack">
-          {feed.map((item) => {
-            const outcomeStyle =
-              item.outcome === 'flash'
-                ? { background: 'var(--warning)', color: '#030503' }
-                : item.outcome === 'send'
-                  ? { background: 'var(--send-blue)', color: '#030503' }
-                  : undefined;
-            return (
-              <Link key={item.id} to={`/w/xwasi/p/${item.problem_id}`} className="route-card">
-                <div className="route-card-head">
-                  <strong className="wrap-text">{item.nickname}</strong>
-                  <div className="row" style={{ gap: 5, flexShrink: 0 }}>
-                    {item.is_fa && <span className="tag-pill tag-fa-done">FA</span>}
-                    <span className="tag-pill tag-mode" style={outcomeStyle}>
-                      {item.outcome.toUpperCase()}
-                    </span>
-                  </div>
-                </div>
-                <div className="route-card-foot">
-                  <span className="wrap-text" style={{ color: 'var(--text)', fontWeight: 600, flex: 1 }}>
-                    {item.problem_name}
-                  </span>
-                  <span className="grade-pill" style={{ color: item.grade_color, flexShrink: 0 }}>
-                    <span className="grade-dot" style={{ background: item.grade_color }} />
-                    {item.grade_label}
-                  </span>
-                </div>
-                {item.note && (
-                  <span className="muted wrap-text" style={{ fontSize: '0.78rem' }}>
-                    “{item.note}”
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      )}
+        </section>
+
+        <section className="lb-panel stack" data-active={tab === 'feed'}>
+          <strong className="desktop-only-heading" style={{ fontSize: '0.98rem' }}>
+            Aktivitas Terbaru
+          </strong>
+          {loading ? (
+            <div className="card muted">Memuat aktivitas...</div>
+          ) : feed.length === 0 ? (
+            <div className="card muted">Belum ada percobaan tercatat.</div>
+          ) : (
+            <div className="stack">
+              {feed.map((item) => {
+                const outcomeStyle =
+                  item.outcome === 'flash'
+                    ? { background: 'var(--warning)', color: '#030503' }
+                    : item.outcome === 'send'
+                      ? { background: 'var(--send-blue)', color: '#030503' }
+                      : undefined;
+                return (
+                  <Link key={item.id} to={`/w/xwasi/p/${item.problem_id}`} className="route-card">
+                    <div className="route-card-head">
+                      <strong className="wrap-text">{item.nickname}</strong>
+                      <div className="row" style={{ gap: 5, flexShrink: 0 }}>
+                        {item.is_fa && <span className="tag-pill tag-fa-done">FA</span>}
+                        <span className="tag-pill tag-mode" style={outcomeStyle}>
+                          {item.outcome.toUpperCase()}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="route-card-foot">
+                      <span className="wrap-text" style={{ color: 'var(--text)', fontWeight: 600, flex: 1 }}>
+                        {item.problem_name}
+                      </span>
+                      <span className="grade-pill" style={{ color: item.grade_color, flexShrink: 0 }}>
+                        <span className="grade-dot" style={{ background: item.grade_color }} />
+                        {item.grade_label}
+                      </span>
+                    </div>
+                    {item.note && (
+                      <span className="muted wrap-text" style={{ fontSize: '0.78rem' }}>
+                        “{item.note}”
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api.ts';
+import { PanelSwitcher } from '../components/PanelSwitcher.tsx';
 import {
   WallCanvas,
   type CanvasHoldItem,
@@ -224,70 +225,91 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
         </div>
       </div>
 
-      <div className="stack" style={{ gap: 2, paddingInline: 2 }}>
-        <strong className="problem-title">{problem.name}</strong>
-        <span className="muted wrap-text tabular-nums" style={{ fontSize: '0.8rem' }}>
-          Setter: {problem.setter.nickname} • {numFmt.format(problem.send_count)} send •{' '}
-          {numFmt.format(problem.try_count)} try
-        </span>
-      </div>
+      <div className="detail-layout">
+        <div className="detail-canvas-col">
+          <div className="card stack" style={{ padding: 8, gap: 6 }}>
+            <PanelSwitcher
+              snapshots={usedSnapshots}
+              activeId={currentSnapshot.id}
+              ariaLabel="Papan Jalur"
+              onSelect={setSelectedSnapshotId}
+              renderLabel={(snap) => {
+                const snapHolds = problem.holds.filter((h) => h.snapshot_id === snap.id);
+                const cnt = snap.hold_count ?? snapHolds.length;
+                const hasStartOnSnap = snapHolds.some((h) => h.role === 'start');
+                const hasTopOnSnap = snapHolds.some((h) => h.role === 'top');
+                return (
+                  <>
+                    {hasStartOnSnap && (
+                      <span className="grade-dot" style={{ background: '#22c55e' }} title="Start" />
+                    )}
+                    {hasTopOnSnap && (
+                      <span className="grade-dot" style={{ background: '#ef4444' }} title="Top" />
+                    )}
+                    {snap.panel_label} ({cnt})
+                  </>
+                );
+              }}
+            />
+            <WallCanvas
+              imageUrl={currentSnapshot.image_url}
+              width={currentSnapshot.width}
+              height={currentSnapshot.height}
+              holds={canvasHolds}
+              selectedHolds={selectedHolds}
+              dimUnselected={true}
+              highlightHoldId={fellHoldId}
+              showLegend={true}
+              onSwipePanel={
+                usedSnapshots.length > 1
+                  ? (dir) => {
+                      const idx = usedSnapshots.findIndex((s) => s.id === currentSnapshot.id);
+                      if (idx < 0) return;
+                      const nextIdx = dir === 'next' ? idx + 1 : idx - 1;
+                      const target = usedSnapshots[nextIdx];
+                      if (target) setSelectedSnapshotId(target.id);
+                    }
+                  : undefined
+              }
+              onHoldClick={
+                pickingFellHold
+                  ? (hid) => {
+                      setFellHoldId((prev) => (prev === hid ? null : hid));
+                    }
+                  : undefined
+              }
+            />
 
-      <div className="card stack" style={{ padding: 8, gap: 6 }}>
-        {usedSnapshots.length > 1 && (
-          <div className="filter-strip" role="tablist" aria-label="Papan Jalur">
-            {usedSnapshots.map((snap) => {
-              const snapHolds = problem.holds.filter((h) => h.snapshot_id === snap.id);
-              const cnt = snap.hold_count ?? snapHolds.length;
-              const hasStartOnSnap = snapHolds.some((h) => h.role === 'start');
-              const hasTopOnSnap = snapHolds.some((h) => h.role === 'top');
-              return (
-                <button
-                  key={snap.id}
-                  type="button"
-                  className={`chip ${currentSnapshot.id === snap.id ? 'active' : ''}`}
-                  onClick={() => setSelectedSnapshotId(snap.id)}
-                >
-                  {hasStartOnSnap && (
-                    <span className="grade-dot" style={{ background: '#22c55e' }} title="Start" />
-                  )}
-                  {hasTopOnSnap && (
-                    <span className="grade-dot" style={{ background: '#ef4444' }} title="Top" />
-                  )}
-                  {snap.panel_label} ({cnt})
-                </button>
-              );
-            })}
-          </div>
-        )}
-        <WallCanvas
-          imageUrl={currentSnapshot.image_url}
-          width={currentSnapshot.width}
-          height={currentSnapshot.height}
-          holds={canvasHolds}
-          selectedHolds={selectedHolds}
-          dimUnselected={true}
-          highlightHoldId={fellHoldId}
-          showLegend={true}
-          onHoldClick={
-            pickingFellHold
-              ? (hid) => {
-                  setFellHoldId((prev) => (prev === hid ? null : hid));
-                }
-              : undefined
-          }
-        />
-
-        {problem.mode === 'addon' && (
-          <div className="row-wrap" style={{ padding: '2px 4px' }}>
-            {problem.holds.map((h) => (
-              <span key={h.hold_id} className="badge">
-                #{h.step_order} ({h.role}
-                {usedSnapshots.length > 1 && h.panel_label ? ` • ${h.panel_label}` : ''})
+            {usedSnapshots.length > 1 && (
+              <span className="muted swipe-hint" style={{ fontSize: '0.72rem', textAlign: 'center' }}>
+                ‹ Geser kiri/kanan pada foto (saat 1.0x) untuk ganti papan ›
               </span>
-            ))}
+            )}
           </div>
-        )}
-      </div>
+        </div>
+
+        <div className="detail-side-col stack">
+          <div className="stack" style={{ gap: 2, paddingInline: 2 }}>
+            <strong className="problem-title">{problem.name}</strong>
+            <span className="muted wrap-text tabular-nums" style={{ fontSize: '0.8rem' }}>
+              Setter: {problem.setter.nickname} • {numFmt.format(problem.send_count)} send •{' '}
+              {numFmt.format(problem.try_count)} try
+            </span>
+          </div>
+
+          {problem.mode === 'addon' && (
+            <div className="card stack" style={{ gap: 6 }}>
+              <strong style={{ fontSize: '0.86rem' }}>Urutan Hold (Add-On)</strong>
+              <div className="row-wrap">
+                {problem.holds.map((h) => (
+                  <span key={h.hold_id} className="badge">
+                    #{h.step_order} ({h.role}
+                    {usedSnapshots.length > 1 && h.panel_label ? ` • ${h.panel_label}` : ''})
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
       {(problem.missing_hold_count > 0 || problem.is_snapshot_outdated) && (
         <div className="warn-box stack">
@@ -435,6 +457,8 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
           ))}
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }

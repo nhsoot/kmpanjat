@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   clientToNormalized,
   clampTransform,
+  detectHorizontalSwipe,
   moveNormalizedPoint,
   nextHoldRole,
   shouldLockTouchPan,
@@ -68,5 +69,14 @@ describe('canvasMath', () => {
       x: 1,
       y: 0,
     });
+  });
+
+  it('detectHorizontalSwipe fires only on clear horizontal single-finger swipe at 1x zoom', () => {
+    expect(detectHorizontalSwipe({ x: 200, y: 300 }, { x: 120, y: 310 }, false, false)).toBe('next');
+    expect(detectHorizontalSwipe({ x: 100, y: 300 }, { x: 180, y: 290 }, false, false)).toBe('prev');
+    expect(detectHorizontalSwipe({ x: 200, y: 300 }, { x: 120, y: 310 }, true, false)).toBeNull();
+    expect(detectHorizontalSwipe({ x: 200, y: 300 }, { x: 120, y: 310 }, false, true)).toBeNull();
+    expect(detectHorizontalSwipe({ x: 200, y: 300 }, { x: 165, y: 305 }, false, false)).toBeNull();
+    expect(detectHorizontalSwipe({ x: 200, y: 300 }, { x: 130, y: 380 }, false, false)).toBeNull();
   });
 });

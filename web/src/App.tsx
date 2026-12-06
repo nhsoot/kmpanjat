@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { api } from './api.ts';
 import type { AuthUser, WallDetailResponse } from './types.ts';
 import { AuthModal } from './components/AuthModal.tsx';
@@ -40,7 +40,7 @@ export function App() {
     <BrowserRouter>
       <div className="app-shell">
         <header className="app-header">
-          <div className="brand-wrap">
+          <Link to="/w/xwasi" className="brand-wrap">
             <span className="live-dot" aria-hidden="true" />
             <div className="brand">
               <span className="brand-title">{wallData?.wall.name ?? 'Boulder XWASI'}</span>
@@ -50,7 +50,57 @@ export function App() {
                   : 'Belum ada foto wall'}
               </span>
             </div>
-          </div>
+          </Link>
+
+          <nav className="desktop-nav" aria-label="Navigasi desktop">
+            <NavLink
+              to="/w/xwasi"
+              end
+              className={({ isActive }) => `desktop-nav-item ${isActive ? 'active' : ''}`}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="6" cy="19" r="2.5" />
+                <circle cx="18" cy="5" r="2.5" />
+                <circle cx="15" cy="14" r="2" />
+                <path d="M8.2 17.6 13.4 15M16 12.1 17.4 7.4" />
+              </svg>
+              <span>Jalur</span>
+            </NavLink>
+            <NavLink
+              to="/w/xwasi/create"
+              className={({ isActive }) => `desktop-nav-item ${isActive ? 'active' : ''}`}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="4" />
+                <path d="M12 8v8M8 12h8" />
+              </svg>
+              <span>Buat</span>
+            </NavLink>
+            <NavLink
+              to="/w/xwasi/leaderboard"
+              className={({ isActive }) => `desktop-nav-item ${isActive ? 'active' : ''}`}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 20h16" />
+                <rect x="6" y="11" width="3" height="6" rx="1" />
+                <rect x="10.5" y="6" width="3" height="11" rx="1" />
+                <rect x="15" y="13" width="3" height="4" rx="1" />
+              </svg>
+              <span>Papan</span>
+            </NavLink>
+            {user?.role === 'admin' && (
+              <NavLink
+                to="/w/xwasi/admin"
+                className={({ isActive }) => `desktop-nav-item ${isActive ? 'active' : ''}`}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+                </svg>
+                <span>Admin</span>
+              </NavLink>
+            )}
+          </nav>
 
           <div className="row">
             {user ? (

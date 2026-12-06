@@ -74,7 +74,7 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
 
   return (
     <div className="stack">
-      <div className="stack" style={{ gap: 8 }}>
+      <div className="browse-toolbar">
         <div className="search-wrap">
           <svg
             className="search-icon"
@@ -245,7 +245,7 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
           ))}
         </div>
       ) : (
-        <div className="stack">
+        <div className="route-list">
           {problems.map((p) => (
             <Link key={p.id} to={`/w/xwasi/p/${p.id}`} className="route-card">
               <div className="route-card-row">

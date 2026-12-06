@@ -136,6 +136,16 @@ button,
   align-items: center;
   gap: 10px;
   min-width: 0;
+  text-decoration: none;
+  color: inherit;
+}
+
+.desktop-nav {
+  display: none;
+}
+
+.desktop-only-heading {
+  display: none;
 }
 
 .live-dot {
@@ -1062,4 +1072,341 @@ button,
   background: rgba(34, 197, 94, 0.16);
   border-color: var(--primary);
   color: var(--primary);
+}
+
+.browse-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.route-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detail-layout,
+.leaderboard-layout,
+.admin-split {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.create-layout,
+.admin-holds-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.create-brush {
+  order: 1;
+}
+
+.create-canvas {
+  order: 2;
+}
+
+.create-form {
+  order: 3;
+}
+
+.admin-holds-actions {
+  order: 1;
+}
+
+.admin-holds-canvas {
+  order: 2;
+}
+
+.admin-holds-inspector {
+  order: 3;
+}
+
+.lb-panel[data-active='false'] {
+  display: none;
+}
+
+.panel-switcher-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.panel-nav-arrows {
+  display: none;
+}
+
+.panel-arrow-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+
+.panel-arrow-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled):not(.btn-primary):not(.btn-send):not(.btn-flash):not(.btn-danger) {
+    background: var(--surface-press);
+    border-color: var(--muted);
+  }
+
+  .chip:hover:not(:disabled):not(.active) {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .admin-tab-btn:hover:not(.active) {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .desktop-nav-item:hover:not(.active) {
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .user-pill:hover {
+    background: var(--surface);
+    border-color: var(--muted);
+  }
+
+  .panel-arrow-btn:hover:not(:disabled) {
+    background: var(--surface-press);
+    border-color: var(--muted);
+  }
+}
+
+@media (min-width: 900px) {
+  input,
+  select,
+  textarea,
+  .search-input,
+  .filter-select {
+    font-size: 14px;
+  }
+
+  .app-shell {
+    max-width: 1160px;
+    border-left: none;
+    border-right: none;
+    padding-bottom: 32px;
+  }
+
+  .app-header {
+    height: 62px;
+    padding: 0 24px;
+    gap: 20px;
+  }
+
+  .desktop-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 12px;
+    margin-right: auto;
+  }
+
+  .desktop-nav-item {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-btn);
+    border: 1px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    text-decoration: none;
+    color: var(--muted);
+    font-size: 0.84rem;
+    font-weight: 600;
+    transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+  }
+
+  .desktop-nav-item.active {
+    color: var(--primary);
+    background: rgba(34, 197, 94, 0.12);
+    border-color: rgba(34, 197, 94, 0.32);
+  }
+
+  .app-main {
+    padding: 18px 24px 28px;
+    gap: 16px;
+  }
+
+  .bottom-nav,
+  .swipe-hint,
+  .leaderboard-mobile-tabs {
+    display: none;
+  }
+
+  .desktop-only-heading {
+    display: block;
+  }
+
+  .panel-nav-arrows {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .browse-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .browse-toolbar .search-wrap {
+    flex: 1 1 260px;
+  }
+
+  .browse-toolbar .filter-strip {
+    overflow-x: visible;
+    flex-wrap: wrap;
+    padding-bottom: 0;
+  }
+
+  .route-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .route-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .wall-canvas-outer {
+    max-width: min(100%, max(340px, calc((100dvh - 190px) * var(--wall-ratio, 0.75))));
+    margin: 0 auto;
+  }
+
+  .detail-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(340px, 0.95fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .detail-canvas-col {
+    position: sticky;
+    top: 78px;
+  }
+
+  .create-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(340px, 0.92fr);
+    grid-template-rows: auto 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .create-canvas {
+    order: 0;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: 78px;
+  }
+
+  .create-brush {
+    order: 0;
+    grid-column: 2;
+    grid-row: 1;
+    position: static;
+  }
+
+  .create-form {
+    order: 0;
+    grid-column: 2;
+    grid-row: 2;
+    margin-bottom: 0 !important;
+  }
+
+  .leaderboard-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .leaderboard-layout > .lb-panel:first-child {
+    position: sticky;
+    top: 78px;
+  }
+
+  .lb-panel[data-active='false'] {
+    display: flex;
+  }
+
+  .admin-stat-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .admin-tabs {
+    max-width: 480px;
+  }
+
+  .admin-split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+
+  .admin-holds-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
+    grid-template-rows: auto 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .admin-holds-canvas {
+    order: 0;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: 78px;
+  }
+
+  .admin-holds-actions {
+    order: 0;
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .admin-holds-inspector {
+    order: 0;
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .admin-qr-card {
+    max-width: 460px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .route-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }

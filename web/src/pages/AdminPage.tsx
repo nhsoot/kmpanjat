@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import { api, ApiError } from '../api.ts';
+import { PanelSwitcher } from '../components/PanelSwitcher.tsx';
 import { WallCanvas } from '../components/WallCanvas.tsx';
 import {
   acceptedOnly,
@@ -414,7 +415,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
 
   return (
     <div className="stack">
-      <div className="stat-grid">
+      <div className="stat-grid admin-stat-grid">
         <div className="stat-tile">
           <div className="stat-label">Hold Aktif</div>
           <div className="stat-val" style={{ color: 'var(--primary)' }}>
@@ -481,9 +482,10 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       {statusMsg && <div className="ok-box">{statusMsg}</div>}
 
       {adminTab === 'wall' && (
-        <section className="card stack">
-          <strong>Foto Papan Wall (Unggah / Update Panel)</strong>
-          <form onSubmit={handleUploadSnapshot} className="stack">
+        <div className="admin-split">
+          <section className="card stack">
+            <strong>Foto Papan Wall (Unggah / Update Panel)</strong>
+            <form onSubmit={handleUploadSnapshot} className="stack">
             <div className="row-wrap">
               {[
                 { label: 'Papan 1', order: 1 },
@@ -552,111 +554,116 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               {uploading ? 'Mengunggah...' : `Unggah Foto ${panelLabel || 'Papan'}`}
             </button>
           </form>
+          </section>
 
-          {(wallData?.snapshots ?? []).length > 0 && (
-            <div className="stack" style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-              <strong>Daftar Foto Papan (Snapshot)</strong>
-              {(wallData?.snapshots ?? []).map((snap) => (
-                <div
-                  key={snap.id}
-                  className="row"
-                  style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}
-                >
-                  <div className="row min-w-0" style={{ gap: 10, flex: '1 1 200px' }}>
-                    <img
-                      src={snap.image_url}
-                      alt={snap.panel_label || `Snapshot v${snap.version}`}
-                      loading="lazy"
-                      decoding="async"
-                      className="admin-snap-thumb"
-                    />
-                    <div className="row-wrap min-w-0">
-                      <strong>{snap.panel_label || 'Papan 1'}</strong>
-                      <span className="badge">v{snap.version}</span>
-                      <span className="muted">Urutan #{snap.panel_order ?? 1}</span>
-                      {snap.is_active ? (
-                        <span className="badge" style={{ color: 'var(--primary)' }}>
-                          Aktif
-                        </span>
-                      ) : (
-                        <span className="badge">Nonaktif</span>
-                      )}
-                      {snap.note && <span className="muted wrap-text">({snap.note})</span>}
+          <section className="card stack">
+            <strong>Daftar Foto Papan (Snapshot)</strong>
+            {(wallData?.snapshots ?? []).length === 0 ? (
+              <span className="muted">Belum ada foto papan yang diunggah.</span>
+            ) : (
+              <div className="stack">
+                {(wallData?.snapshots ?? []).map((snap) => (
+                  <div
+                    key={snap.id}
+                    className="row"
+                    style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}
+                  >
+                    <div className="row min-w-0" style={{ gap: 10, flex: '1 1 200px' }}>
+                      <img
+                        src={snap.image_url}
+                        alt={snap.panel_label || `Snapshot v${snap.version}`}
+                        loading="lazy"
+                        decoding="async"
+                        className="admin-snap-thumb"
+                      />
+                      <div className="row-wrap min-w-0">
+                        <strong>{snap.panel_label || 'Papan 1'}</strong>
+                        <span className="badge">v{snap.version}</span>
+                        <span className="muted">Urutan #{snap.panel_order ?? 1}</span>
+                        {snap.is_active ? (
+                          <span className="badge" style={{ color: 'var(--primary)' }}>
+                            Aktif
+                          </span>
+                        ) : (
+                          <span className="badge">Nonaktif</span>
+                        )}
+                        {snap.note && <span className="muted wrap-text">({snap.note})</span>}
+                      </div>
+                    </div>
+                    <div className="row">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setEditingSnap({ ...snap })}
+                      >
+                        Edit Label
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${snap.is_active ? 'btn-danger' : 'btn-primary'}`}
+                        onClick={() => void handleToggleSnapshotActive(snap)}
+                      >
+                        {snap.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                      </button>
                     </div>
                   </div>
-                  <div className="row">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => setEditingSnap({ ...snap })}
-                    >
-                      Edit Label
-                    </button>
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${snap.is_active ? 'btn-danger' : 'btn-primary'}`}
-                      onClick={() => void handleToggleSnapshotActive(snap)}
-                    >
-                      {snap.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
 
-          {editingSnap && (
-            <form
-              onSubmit={handleSaveSnapshotMeta}
-              className="card stack"
-              style={{ background: 'var(--surface-input)' }}
-            >
-              <strong>Edit Panel Snapshot v{editingSnap.version}</strong>
-              <div className="row">
+            {editingSnap && (
+              <form
+                onSubmit={handleSaveSnapshotMeta}
+                className="card stack"
+                style={{ background: 'var(--surface-input)' }}
+              >
+                <strong>Edit Panel Snapshot v{editingSnap.version}</strong>
+                <div className="row">
+                  <input
+                    className="input"
+                    placeholder="Nama Papan"
+                    value={editingSnap.panel_label}
+                    onChange={(e) =>
+                      setEditingSnap({ ...editingSnap, panel_label: e.target.value })
+                    }
+                    maxLength={40}
+                    required
+                  />
+                  <input
+                    type="number"
+                    className="input"
+                    style={{ width: 88 }}
+                    min={1}
+                    max={99}
+                    value={editingSnap.panel_order}
+                    onChange={(e) =>
+                      setEditingSnap({ ...editingSnap, panel_order: Number(e.target.value) })
+                    }
+                  />
+                </div>
                 <input
                   className="input"
-                  placeholder="Nama Papan"
-                  value={editingSnap.panel_label}
-                  onChange={(e) =>
-                    setEditingSnap({ ...editingSnap, panel_label: e.target.value })
-                  }
-                  maxLength={40}
-                  required
+                  placeholder="Catatan snapshot"
+                  value={editingSnap.note}
+                  onChange={(e) => setEditingSnap({ ...editingSnap, note: e.target.value })}
+                  maxLength={200}
                 />
-                <input
-                  type="number"
-                  className="input"
-                  style={{ width: 88 }}
-                  min={1}
-                  max={99}
-                  value={editingSnap.panel_order}
-                  onChange={(e) =>
-                    setEditingSnap({ ...editingSnap, panel_order: Number(e.target.value) })
-                  }
-                />
-              </div>
-              <input
-                className="input"
-                placeholder="Catatan snapshot"
-                value={editingSnap.note}
-                onChange={(e) => setEditingSnap({ ...editingSnap, note: e.target.value })}
-                maxLength={200}
-              />
-              <div className="row">
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Simpan Panel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => setEditingSnap(null)}
-                >
-                  Batal
-                </button>
-              </div>
-            </form>
-          )}
-        </section>
+                <div className="row">
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    Simpan Panel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setEditingSnap(null)}
+                  >
+                    Batal
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        </div>
       )}
 
       {adminTab === 'holds' && (
@@ -671,368 +678,387 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
             </span>
           </div>
 
-          {activeSnapshots.length > 1 && (
-            <div className="filter-strip" role="tablist" aria-label="Pilih Papan Kalibrasi">
-              {activeSnapshots.map((snap) => (
-                <button
-                  key={snap.id}
-                  type="button"
-                  className={`chip ${currentSnapshot?.id === snap.id ? 'active' : ''}`}
-                  onClick={() => {
-                    setSelectedSnapshotId(snap.id);
-                    setSnapshotHolds([]);
-                    setSelectedHoldId(null);
-                    setActiveStagedIndex(null);
-                    setConfirmResetHolds(false);
-                  }}
-                >
-                  {snap.panel_label} (v{snap.version})
-                </button>
-              ))}
-            </div>
-          )}
+          <PanelSwitcher
+            snapshots={activeSnapshots}
+            activeId={currentSnapshot?.id ?? 0}
+            ariaLabel="Pilih Papan Kalibrasi"
+            onSelect={(id) => {
+              setSelectedSnapshotId(id);
+              setSnapshotHolds([]);
+              setSelectedHoldId(null);
+              setActiveStagedIndex(null);
+              setConfirmResetHolds(false);
+            }}
+            renderLabel={(snap) => `${snap.panel_label} (v${snap.version})`}
+          />
 
         {!currentSnapshot ? (
           <p className="muted" style={{ margin: 0 }}>
             Unggah foto wall dulu sebelum menandai hold.
           </p>
         ) : (
-          <>
-            <div className="row-wrap">
-              <button
-                type="button"
-                className={`chip ${toolMode === 'add' ? 'active' : ''}`}
-                onClick={() => setToolMode('add')}
-              >
-                + Tap Foto Tambah Hold
-              </button>
-              <button
-                type="button"
-                className={`chip ${toolMode === 'edit' ? 'active' : ''}`}
-                onClick={() => setToolMode('edit')}
-              >
-                Toggle Dilepas / Aktif
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => void handleAutoDetectHolds()}
-                disabled={detecting || savingStaged || resettingHolds}
-              >
-                {detecting ? 'Mendeteksi (~15 dtk)...' : 'Auto-Deteksi Hold'}
-              </button>
-              {snapshotHolds.length > 0 && !confirmResetHolds && (
+          <div className="admin-holds-layout">
+            <div className="admin-holds-actions stack">
+              <div className="row-wrap">
                 <button
                   type="button"
-                  className="btn btn-danger btn-sm"
-                  onClick={() => setConfirmResetHolds(true)}
+                  className={`chip ${toolMode === 'add' ? 'active' : ''}`}
+                  onClick={() => setToolMode('add')}
+                >
+                  + Tap Foto Tambah Hold
+                </button>
+                <button
+                  type="button"
+                  className={`chip ${toolMode === 'edit' ? 'active' : ''}`}
+                  onClick={() => setToolMode('edit')}
+                >
+                  Toggle Dilepas / Aktif
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => void handleAutoDetectHolds()}
                   disabled={detecting || savingStaged || resettingHolds}
                 >
-                  Reset Hold
+                  {detecting ? 'Mendeteksi (~15 dtk)...' : 'Auto-Deteksi Hold'}
                 </button>
-              )}
-            </div>
-
-            {confirmResetHolds && snapshotHolds.length > 0 && (
-              <div className="warn-box row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                <span>Hapus semua {snapshotHolds.length} hold di snapshot ini?</span>
-                <div className="row">
+                {snapshotHolds.length > 0 && !confirmResetHolds && (
                   <button
                     type="button"
                     className="btn btn-danger btn-sm"
-                    onClick={() => void handleResetSnapshotHolds()}
-                    disabled={resettingHolds}
+                    onClick={() => setConfirmResetHolds(true)}
+                    disabled={detecting || savingStaged || resettingHolds}
                   >
-                    {resettingHolds ? 'Menghapus...' : 'Ya, Hapus Semua'}
+                    Reset Hold
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setConfirmResetHolds(false)}
-                    disabled={resettingHolds}
-                  >
-                    Batal
-                  </button>
-                </div>
+                )}
               </div>
-            )}
 
-            <WallCanvas
-              imageUrl={currentSnapshot.image_url}
-              width={currentSnapshot.width}
-              height={currentSnapshot.height}
-              holds={snapshotHolds}
-              stagedHolds={stagedHolds}
-              activeStagedIndex={activeStagedIndex}
-              onActiveStagedMove={toolMode === 'add' ? handleActiveStagedMove : undefined}
-              highlightHoldId={selectedHoldId}
-              onBackgroundClick={toolMode === 'add' ? handleCanvasBackgroundClick : undefined}
-              onHoldClick={handleHoldClick}
-              onStagedHoldClick={handleStagedHoldClick}
-            />
-
-            {toolMode === 'add' && (
-              <label className="stack" style={{ gap: 4 }}>
-                <span className="muted tabular-nums">
-                  {activeStagedDraft
-                    ? `Radius Hold Terakhir: ${liveAddRadius.toFixed(3)}`
-                    : `Radius Hold Default: ${liveAddRadius.toFixed(3)}`}
-                </span>
-                <input
-                  type="range"
-                  min={0.012}
-                  max={0.08}
-                  step={0.002}
-                  value={liveAddRadius}
-                  onChange={(e) => handleRadiusSliderChange(Number(e.target.value))}
-                />
-              </label>
-            )}
-
-            {stagedHolds.length > 0 && (
-              <div className="warn-box stack" style={{ gap: 8 }}>
-                <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                  <span>
-                    <strong>{stagedAcceptedCount} hold draft</strong>
-                    {stagedRejected > 0 && <> · {stagedRejected} ditolak</>} — drag lingkaran putih
-                    untuk geser, tap lingkaran biru untuk tolak (tap lagi untuk pulihkan), tap foto
-                    untuk tambah
-                  </span>
+              {confirmResetHolds && snapshotHolds.length > 0 && (
+                <div className="warn-box row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                  <span>Hapus semua {snapshotHolds.length} hold di snapshot ini?</span>
                   <div className="row">
                     <button
                       type="button"
-                      className="btn btn-sm"
-                      onClick={() => {
-                        setStagedHolds((prev) => prev.slice(0, -1));
-                        setActiveStagedIndex((prevIdx) => {
-                          if (prevIdx == null) return null;
-                          const nextLen = stagedHolds.length - 1;
-                          return nextLen > 0 && prevIdx >= nextLen ? nextLen - 1 : prevIdx;
-                        });
-                      }}
-                      disabled={savingStaged}
+                      className="btn btn-danger btn-sm"
+                      onClick={() => void handleResetSnapshotHolds()}
+                      disabled={resettingHolds}
                     >
-                      Undo
+                      {resettingHolds ? 'Menghapus...' : 'Ya, Hapus Semua'}
                     </button>
-                    {stagedRejected > 0 && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => setStagedHolds((prev) => restoreAll(prev))}
-                        disabled={savingStaged}
-                      >
-                        Pulihkan semua
-                      </button>
-                    )}
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => {
-                        setStagedHolds([]);
-                        setActiveStagedIndex(null);
-                      }}
-                      disabled={savingStaged}
+                      onClick={() => setConfirmResetHolds(false)}
+                      disabled={resettingHolds}
                     >
                       Batal
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => void handleSaveStagedHolds()}
-                      disabled={savingStaged || stagedAcceptedCount === 0}
-                    >
-                      {savingStaged ? 'Menyimpan...' : `Simpan Hold Baru (${stagedAcceptedCount})`}
-                    </button>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
-            {selectedHold && (
-              <div className="card stack" style={{ background: 'var(--surface-input)' }}>
-                <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <span>
-                    Hold #{selectedHold.id} ({selectedHold.status})
-                  </span>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${
-                      selectedHold.status === 'active' ? 'btn-danger' : 'btn-primary'
-                    }`}
-                    onClick={() =>
-                      handleSelectedHoldPatch({
-                        status: selectedHold.status === 'active' ? 'removed' : 'active',
-                      })
-                    }
-                  >
-                    {selectedHold.status === 'active' ? 'Tandai Dilepas' : 'Aktifkan Lagi'}
-                  </button>
-                </div>
+            <div className="admin-holds-canvas">
+              <WallCanvas
+                imageUrl={currentSnapshot.image_url}
+                width={currentSnapshot.width}
+                height={currentSnapshot.height}
+                holds={snapshotHolds}
+                stagedHolds={stagedHolds}
+                activeStagedIndex={activeStagedIndex}
+                onActiveStagedMove={toolMode === 'add' ? handleActiveStagedMove : undefined}
+                highlightHoldId={selectedHoldId}
+                onBackgroundClick={toolMode === 'add' ? handleCanvasBackgroundClick : undefined}
+                onHoldClick={handleHoldClick}
+                onStagedHoldClick={handleStagedHoldClick}
+                onSwipePanel={
+                  activeSnapshots.length > 1
+                    ? (dir) => {
+                        const idx = activeSnapshots.findIndex((s) => s.id === currentSnapshot.id);
+                        if (idx < 0) return;
+                        const target = activeSnapshots[dir === 'next' ? idx + 1 : idx - 1];
+                        if (target) {
+                          setSelectedSnapshotId(target.id);
+                          setSnapshotHolds([]);
+                          setSelectedHoldId(null);
+                          setActiveStagedIndex(null);
+                          setConfirmResetHolds(false);
+                        }
+                      }
+                    : undefined
+                }
+              />
+            </div>
+
+            <div className="admin-holds-inspector stack">
+              {toolMode === 'add' && (
                 <label className="stack" style={{ gap: 4 }}>
-                  <span className="muted">Ukuran Hold Terpilih ({pendingRadius.toFixed(3)})</span>
+                  <span className="muted tabular-nums">
+                    {activeStagedDraft
+                      ? `Radius Hold Terakhir: ${liveAddRadius.toFixed(3)}`
+                      : `Radius Hold Default: ${liveAddRadius.toFixed(3)}`}
+                  </span>
                   <input
                     type="range"
                     min={0.012}
                     max={0.08}
                     step={0.002}
-                    value={pendingRadius}
-                    onChange={(e) => setPendingRadius(Number(e.target.value))}
-                    onPointerUp={() => {
-                      if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
-                        const scale = selectedHold.radius > 0 ? pendingRadius / selectedHold.radius : 1;
-                        void handleSelectedHoldPatch({
-                          radius: pendingRadius,
-                          ...(selectedHold.rx != null
-                            ? { rx: Math.min(0.24, Math.max(0.006, selectedHold.rx * scale)) }
-                            : {}),
-                          ...(selectedHold.ry != null
-                            ? { ry: Math.min(0.24, Math.max(0.006, selectedHold.ry * scale)) }
-                            : {}),
-                        });
-                      }
-                    }}
-                    onKeyUp={() => {
-                      if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
-                        const scale = selectedHold.radius > 0 ? pendingRadius / selectedHold.radius : 1;
-                        void handleSelectedHoldPatch({
-                          radius: pendingRadius,
-                          ...(selectedHold.rx != null
-                            ? { rx: Math.min(0.24, Math.max(0.006, selectedHold.rx * scale)) }
-                            : {}),
-                          ...(selectedHold.ry != null
-                            ? { ry: Math.min(0.24, Math.max(0.006, selectedHold.ry * scale)) }
-                            : {}),
-                        });
-                      }
-                    }}
+                    value={liveAddRadius}
+                    onChange={(e) => handleRadiusSliderChange(Number(e.target.value))}
                   />
                 </label>
-              </div>
-            )}
-          </>
+              )}
+
+              {stagedHolds.length > 0 && (
+                <div className="warn-box stack" style={{ gap: 8 }}>
+                  <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <span>
+                      <strong>{stagedAcceptedCount} hold draft</strong>
+                      {stagedRejected > 0 && <> · {stagedRejected} ditolak</>} — drag lingkaran putih
+                      untuk geser, tap lingkaran biru untuk tolak (tap lagi untuk pulihkan), tap foto
+                      untuk tambah
+                    </span>
+                    <div className="row">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          setStagedHolds((prev) => prev.slice(0, -1));
+                          setActiveStagedIndex((prevIdx) => {
+                            if (prevIdx == null) return null;
+                            const nextLen = stagedHolds.length - 1;
+                            return nextLen > 0 && prevIdx >= nextLen ? nextLen - 1 : prevIdx;
+                          });
+                        }}
+                        disabled={savingStaged}
+                      >
+                        Undo
+                      </button>
+                      {stagedRejected > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setStagedHolds((prev) => restoreAll(prev))}
+                          disabled={savingStaged}
+                        >
+                          Pulihkan semua
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          setStagedHolds([]);
+                          setActiveStagedIndex(null);
+                        }}
+                        disabled={savingStaged}
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => void handleSaveStagedHolds()}
+                        disabled={savingStaged || stagedAcceptedCount === 0}
+                      >
+                        {savingStaged ? 'Menyimpan...' : `Simpan Hold Baru (${stagedAcceptedCount})`}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {selectedHold && (
+                <div className="card stack" style={{ background: 'var(--surface-input)' }}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <span>
+                      Hold #{selectedHold.id} ({selectedHold.status})
+                    </span>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${
+                        selectedHold.status === 'active' ? 'btn-danger' : 'btn-primary'
+                      }`}
+                      onClick={() =>
+                        handleSelectedHoldPatch({
+                          status: selectedHold.status === 'active' ? 'removed' : 'active',
+                        })
+                      }
+                    >
+                      {selectedHold.status === 'active' ? 'Tandai Dilepas' : 'Aktifkan Lagi'}
+                    </button>
+                  </div>
+                  <label className="stack" style={{ gap: 4 }}>
+                    <span className="muted">Ukuran Hold Terpilih ({pendingRadius.toFixed(3)})</span>
+                    <input
+                      type="range"
+                      min={0.012}
+                      max={0.08}
+                      step={0.002}
+                      value={pendingRadius}
+                      onChange={(e) => setPendingRadius(Number(e.target.value))}
+                      onPointerUp={() => {
+                        if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
+                          const scale = selectedHold.radius > 0 ? pendingRadius / selectedHold.radius : 1;
+                          void handleSelectedHoldPatch({
+                            radius: pendingRadius,
+                            ...(selectedHold.rx != null
+                              ? { rx: Math.min(0.24, Math.max(0.006, selectedHold.rx * scale)) }
+                              : {}),
+                            ...(selectedHold.ry != null
+                              ? { ry: Math.min(0.24, Math.max(0.006, selectedHold.ry * scale)) }
+                              : {}),
+                          });
+                        }
+                      }}
+                      onKeyUp={() => {
+                        if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
+                          const scale = selectedHold.radius > 0 ? pendingRadius / selectedHold.radius : 1;
+                          void handleSelectedHoldPatch({
+                            radius: pendingRadius,
+                            ...(selectedHold.rx != null
+                              ? { rx: Math.min(0.24, Math.max(0.006, selectedHold.rx * scale)) }
+                              : {}),
+                            ...(selectedHold.ry != null
+                              ? { ry: Math.min(0.24, Math.max(0.006, selectedHold.ry * scale)) }
+                              : {}),
+                          });
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+          </div>
         )}
         </section>
       )}
 
       {adminTab === 'grades' && (
-        <section className="card stack">
-          <strong>Grade Custom Wall</strong>
-        <div className="stack">
-          {(wallData?.grades ?? []).map((g) => (
-            <div key={g.id} className="row" style={{ justifyContent: 'space-between' }}>
-              <div className="row">
-                <span
-                  style={{
-                    width: 14,
-                    height: 14,
-                    borderRadius: 999,
-                    background: g.color,
-                    display: 'inline-block',
-                  }}
+        <div className="admin-split">
+          <section className="card stack">
+            <strong>Grade Custom Wall</strong>
+            <div className="stack">
+              {(wallData?.grades ?? []).map((g) => (
+                <div key={g.id} className="row" style={{ justifyContent: 'space-between' }}>
+                  <div className="row">
+                    <span
+                      style={{
+                        width: 14,
+                        height: 14,
+                        borderRadius: 999,
+                        background: g.color,
+                        display: 'inline-block',
+                      }}
+                    />
+                    <span>
+                      #{g.rank_order} {g.label}
+                    </span>
+                    {g.is_default && <span className="badge">Default</span>}
+                  </div>
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setEditingGrade({ ...g })}
+                    >
+                      Edit
+                    </button>
+                    {!g.is_default && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={() => void handleDeleteGrade(g.id)}
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="card stack">
+            {editingGrade && (
+              <form onSubmit={handleSaveEditingGrade} className="card stack" style={{ background: 'var(--surface-input)' }}>
+                <strong>Edit Grade</strong>
+                <input
+                  className="input"
+                  value={editingGrade.label}
+                  onChange={(e) => setEditingGrade({ ...editingGrade, label: e.target.value })}
+                  maxLength={32}
+                  required
                 />
-                <span>
-                  #{g.rank_order} {g.label}
-                </span>
-                {g.is_default && <span className="badge">Default</span>}
-              </div>
-              <div className="row">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => setEditingGrade({ ...g })}
-                >
-                  Edit
-                </button>
-                {!g.is_default && (
+                <div className="row">
+                  <input
+                    type="color"
+                    value={editingGrade.color}
+                    onChange={(e) => setEditingGrade({ ...editingGrade, color: e.target.value })}
+                    style={{ width: 52, height: 44, background: 'transparent', border: 'none' }}
+                  />
+                  <input
+                    type="number"
+                    className="input"
+                    value={editingGrade.rank_order}
+                    onChange={(e) =>
+                      setEditingGrade({ ...editingGrade, rank_order: Number(e.target.value) })
+                    }
+                  />
+                </div>
+                <div className="row">
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    Simpan
+                  </button>
                   <button
                     type="button"
-                    className="btn btn-sm btn-danger"
-                    onClick={() => void handleDeleteGrade(g.id)}
+                    className="btn btn-sm"
+                    onClick={() => setEditingGrade(null)}
                   >
-                    Hapus
+                    Batal
                   </button>
-                )}
+                </div>
+              </form>
+            )}
+
+            <form onSubmit={handleCreateGrade} className="stack">
+              <strong>Tambah Grade Baru</strong>
+              <div className="row">
+                <input
+                  className="input"
+                  placeholder="Label (mis. Gila Banget)"
+                  value={newGradeLabel}
+                  onChange={(e) => setNewGradeLabel(e.target.value)}
+                  maxLength={32}
+                  required
+                />
+                <input
+                  type="color"
+                  value={newGradeColor}
+                  onChange={(e) => setNewGradeColor(e.target.value)}
+                  style={{ width: 52, height: 44, background: 'transparent', border: 'none' }}
+                />
+                <input
+                  type="number"
+                  className="input"
+                  style={{ width: 80 }}
+                  value={newGradeRank}
+                  onChange={(e) => setNewGradeRank(Number(e.target.value))}
+                  min={0}
+                />
               </div>
-            </div>
-          ))}
+              <button type="submit" className="btn btn-primary">
+                Tambah Grade
+              </button>
+            </form>
+          </section>
         </div>
-
-        {editingGrade && (
-          <form onSubmit={handleSaveEditingGrade} className="card stack" style={{ background: 'var(--surface-input)' }}>
-            <strong>Edit Grade</strong>
-            <input
-              className="input"
-              value={editingGrade.label}
-              onChange={(e) => setEditingGrade({ ...editingGrade, label: e.target.value })}
-              maxLength={32}
-              required
-            />
-            <div className="row">
-              <input
-                type="color"
-                value={editingGrade.color}
-                onChange={(e) => setEditingGrade({ ...editingGrade, color: e.target.value })}
-                style={{ width: 52, height: 44, background: 'transparent', border: 'none' }}
-              />
-              <input
-                type="number"
-                className="input"
-                value={editingGrade.rank_order}
-                onChange={(e) =>
-                  setEditingGrade({ ...editingGrade, rank_order: Number(e.target.value) })
-                }
-              />
-            </div>
-            <div className="row">
-              <button type="submit" className="btn btn-primary btn-sm">
-                Simpan
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setEditingGrade(null)}
-              >
-                Batal
-              </button>
-            </div>
-          </form>
-        )}
-
-        <form onSubmit={handleCreateGrade} className="stack" style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-          <span className="muted">Tambah Grade Baru</span>
-          <div className="row">
-            <input
-              className="input"
-              placeholder="Label (mis. Gila Banget)"
-              value={newGradeLabel}
-              onChange={(e) => setNewGradeLabel(e.target.value)}
-              maxLength={32}
-              required
-            />
-            <input
-              type="color"
-              value={newGradeColor}
-              onChange={(e) => setNewGradeColor(e.target.value)}
-              style={{ width: 52, height: 44, background: 'transparent', border: 'none' }}
-            />
-            <input
-              type="number"
-              className="input"
-              style={{ width: 80 }}
-              value={newGradeRank}
-              onChange={(e) => setNewGradeRank(Number(e.target.value))}
-              min={0}
-            />
-          </div>
-          <button type="submit" className="btn btn-primary">
-            Tambah Grade
-          </button>
-        </form>
-        </section>
       )}
 
       {adminTab === 'qr' && (
-        <section className="card stack">
+        <section className="card stack admin-qr-card">
           <strong>QR Code Wall (Cetak Tempel Wall)</strong>
         <span className="muted">
           Scan QR ini langsung membuka <code>{wallUrl}</code>

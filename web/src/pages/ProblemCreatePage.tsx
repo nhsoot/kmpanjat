@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api.ts';
+import { PanelSwitcher } from '../components/PanelSwitcher.tsx';
 import { WallCanvas, type CanvasHoldSelection } from '../components/WallCanvas.tsx';
 import type { AuthUser, HoldRole, ProblemMode, WallDetailResponse } from '../types.ts';
 
@@ -233,7 +234,8 @@ export function ProblemCreatePage({
         </div>
       )}
 
-      <div className="sticky-brush-bar">
+      <div className="create-layout">
+        <div className="sticky-brush-bar create-brush">
         <div className="row" style={{ justifyContent: 'space-between', gap: 6 }}>
           <div className="row" style={{ gap: 6, minWidth: 0 }}>
             <button
@@ -303,25 +305,22 @@ export function ProblemCreatePage({
         </div>
       </div>
 
-      <div className="card stack" style={{ padding: 8, gap: 6 }}>
-        {activeSnapshots.length > 1 && (
-          <div className="filter-strip" role="tablist" aria-label="Pilih Papan Wall">
-            {activeSnapshots.map((snap) => {
-              const cnt = countBySnapshot.get(snap.id) ?? 0;
-              return (
-                <button
-                  key={snap.id}
-                  type="button"
-                  className={`chip ${currentSnapshot.id === snap.id ? 'active' : ''}`}
-                  onClick={() => setSelectedSnapshotId(snap.id)}
-                >
-                  {snap.panel_label}
-                  {cnt > 0 ? ` (${cnt})` : ''}
-                </button>
-              );
-            })}
-          </div>
-        )}
+      <div className="card stack create-canvas" style={{ padding: 8, gap: 6 }}>
+        <PanelSwitcher
+          snapshots={activeSnapshots}
+          activeId={currentSnapshot.id}
+          ariaLabel="Pilih Papan Wall"
+          onSelect={setSelectedSnapshotId}
+          renderLabel={(snap) => {
+            const cnt = countBySnapshot.get(snap.id) ?? 0;
+            return (
+              <>
+                {snap.panel_label}
+                {cnt > 0 ? ` (${cnt})` : ''}
+              </>
+            );
+          }}
+        />
         <WallCanvas
           imageUrl={currentSnapshot.image_url}
           width={currentSnapshot.width}
@@ -333,11 +332,28 @@ export function ProblemCreatePage({
               Dipilih: {draftHolds.length} hold • S:{startCount} • T:{topCount}
             </span>
           }
+          onSwipePanel={
+            activeSnapshots.length > 1
+              ? (dir) => {
+                  const idx = activeSnapshots.findIndex((s) => s.id === currentSnapshot.id);
+                  if (idx < 0) return;
+                  const nextIdx = dir === 'next' ? idx + 1 : idx - 1;
+                  const target = activeSnapshots[nextIdx];
+                  if (target) setSelectedSnapshotId(target.id);
+                }
+              : undefined
+          }
           onHoldClick={handleHoldTap}
         />
+
+        {activeSnapshots.length > 1 && (
+          <span className="muted swipe-hint" style={{ fontSize: '0.72rem', textAlign: 'center' }}>
+            ‹ Geser kiri/kanan pada foto (saat 1.0x) untuk ganti papan ›
+          </span>
+        )}
       </div>
 
-      <div className="card stack" style={{ marginBottom: 8 }}>
+      <div className="card stack create-form" style={{ marginBottom: 8 }}>
         <label className="stack" style={{ gap: 4 }}>
           <span className="muted">Nama Jalur</span>
           <input
@@ -392,6 +408,7 @@ export function ProblemCreatePage({
         >
           {saving ? 'Menyimpan...' : 'Simpan Jalur'}
         </button>
+      </div>
       </div>
     </form>
   );

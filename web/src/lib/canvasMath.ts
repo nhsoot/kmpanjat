@@ -104,3 +104,17 @@ export function nextHoldRole(current: HoldRole | null | undefined): HoldRole | n
 export function shouldLockTouchPan(scale: number): boolean {
   return scale > 1.01;
 }
+
+export function detectHorizontalSwipe(
+  start: { x: number; y: number } | null,
+  end: { x: number; y: number } | null,
+  isZoomed: boolean,
+  wasMultiTouch: boolean
+): 'prev' | 'next' | null {
+  if (!start || !end || isZoomed || wasMultiTouch) return null;
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  if (Math.abs(dx) < 56) return null;
+  if (Math.abs(dx) <= Math.abs(dy) * 1.5) return null;
+  return dx < 0 ? 'next' : 'prev';
+}

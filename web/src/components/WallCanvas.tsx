@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -10,6 +11,7 @@ import {
 import {
   clampTransform,
   clientToNormalized,
+  detectHorizontalSwipe,
   moveNormalizedPoint,
   shouldLockTouchPan,
   zoomAroundPoint,
@@ -57,6 +59,7 @@ interface WallCanvasProps {
   onHoldClick?: (holdId: number) => void;
   onStagedHoldClick?: (index: number) => void;
   onBackgroundClick?: (coords: { x: number; y: number }) => void;
+  onSwipePanel?: (direction: 'prev' | 'next') => void;
 }
 
 const ROLE_COLORS: Record<HoldRole, string> = {
@@ -88,6 +91,7 @@ export function WallCanvas({
   onHoldClick,
   onStagedHoldClick,
   onBackgroundClick,
+  onSwipePanel,
 }: WallCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -122,6 +126,43 @@ export function WallCanvas({
   const vw = 1000;
   const vh = width > 0 && height > 0 ? Math.round((1000 * height) / width) : 1000;
   const isZoomed = shouldLockTouchPan(transform.scale);
+  const swipeStateRef = useRef<{
+    onSwipePanel?: (direction: 'prev' | 'next') => void;
+    isZoomed: boolean;
+  }>({ onSwipePanel, isZoomed });
+  swipeStateRef.current = { onSwipePanel, isZoomed };
+
+  useEffect(() => {
+    setTransform({ scale: 1, tx: 0, ty: 0 });
+  }, [imageUrl]);
+
+  const hasSwipePanel = Boolean(onSwipePanel);
+  useEffect(() => {
+    if (!hasSwipePanel) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (document.querySelector('.modal-backdrop')) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        swipeStateRef.current.onSwipePanel?.('prev');
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        swipeStateRef.current.onSwipePanel?.('next');
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hasSwipePanel]);
 
   function zoomBy(factor: number) {
     const wrap = wrapRef.current;
@@ -229,14 +270,21 @@ export function WallCanvas({
     }
   }
 
-  function releasePointer(pointerId: number) {
-    if (draggingStagedRef.current?.pointerId === pointerId) {
+  function releasePointer(
+    pointerId: number,
+    allowSwipe = false,
+    clientX?: number,
+    clientY?: number
+  ) {
+    const wasDraggingStaged = draggingStagedRef.current?.pointerId === pointerId;
+    if (wasDraggingStaged && draggingStagedRef.current) {
       if (draggingStagedRef.current.moved) {
         suppressNextClickRef.current = true;
       }
       draggingStagedRef.current = null;
     }
     if (!pointersRef.current.has(pointerId)) return;
+    const isLastPointer = pointersRef.current.size === 1;
     pointersRef.current.delete(pointerId);
     if (pointersRef.current.size < 2) {
       gestureRef.current.lastPinchDist = null;
@@ -249,11 +297,27 @@ export function WallCanvas({
     if (gestureRef.current.wasMultiTouch || gestureRef.current.maxMovePx >= TAP_MAX_MOVE_PX) {
       suppressNextClickRef.current = true;
     }
+    if (allowSwipe && isLastPointer && !wasDraggingStaged && swipeStateRef.current.onSwipePanel) {
+      const endPoint =
+        clientX !== undefined && clientY !== undefined
+          ? { x: clientX, y: clientY }
+          : gestureRef.current.lastSingle;
+      const dir = detectHorizontalSwipe(
+        gestureRef.current.startSingle,
+        endPoint,
+        swipeStateRef.current.isZoomed,
+        gestureRef.current.wasMultiTouch
+      );
+      if (dir) {
+        suppressNextClickRef.current = true;
+        swipeStateRef.current.onSwipePanel(dir);
+      }
+    }
   }
 
   useEffect(() => {
     const onGlobalPointerEnd = (e: globalThis.PointerEvent) => {
-      releasePointer(e.pointerId);
+      releasePointer(e.pointerId, e.type === 'pointerup', e.clientX, e.clientY);
     };
     const onWindowBlur = () => {
       pointersRef.current.clear();
@@ -274,7 +338,7 @@ export function WallCanvas({
   }, []);
 
   function handlePointerEnd(e: PointerEvent<HTMLDivElement>) {
-    releasePointer(e.pointerId);
+    releasePointer(e.pointerId, e.type === 'pointerup', e.clientX, e.clientY);
   }
 
   function handleWheel(e: WheelEvent<HTMLDivElement>) {
@@ -304,8 +368,13 @@ export function WallCanvas({
     onBackgroundClick(clientToNormalized(e.clientX, e.clientY, rect));
   }
 
+  const wallRatio = width > 0 && height > 0 ? Number((width / height).toFixed(4)) : 0.75;
+
   return (
-    <div className="wall-canvas-outer">
+    <div
+      className="wall-canvas-outer"
+      style={{ '--wall-ratio': wallRatio } as CSSProperties}
+    >
       <div className="wall-canvas-top-bar">
         {showLegend ? (
           <div className="wall-legend-pill">
@@ -382,7 +451,9 @@ export function WallCanvas({
           viewBox={`0 0 ${vw} ${vh}`}
           className="wall-canvas-svg"
           onClick={handleSvgClick}
-          style={{ cursor: onBackgroundClick ? 'crosshair' : 'default' }}
+          style={{
+            cursor: onBackgroundClick ? 'crosshair' : isZoomed ? 'grab' : 'default',
+          }}
         >
           {holds.map((hold) => {
             const cx = hold.x * vw;
