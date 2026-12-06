@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   clientToNormalized,
   clampTransform,
+  moveNormalizedPoint,
   nextHoldRole,
   shouldLockTouchPan,
   zoomAroundPoint,
@@ -55,6 +56,17 @@ describe('canvasMath', () => {
       scale: 3,
       tx: -250,
       ty: -250,
+    });
+  });
+
+  it('moveNormalizedPoint shifts hold proportionally to zoomed rect and clamps to [0, 1]', () => {
+    expect(moveNormalizedPoint({ x: 0.5, y: 0.5 }, 100, -50, 1000, 500)).toEqual({
+      x: 0.6,
+      y: 0.4,
+    });
+    expect(moveNormalizedPoint({ x: 0.95, y: 0.05 }, 200, -200, 500, 500)).toEqual({
+      x: 1,
+      y: 0,
     });
   });
 });

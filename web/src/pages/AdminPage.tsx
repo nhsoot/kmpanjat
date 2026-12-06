@@ -35,6 +35,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const [confirmResetHolds, setConfirmResetHolds] = useState(false);
   const [toolMode, setToolMode] = useState<'add' | 'edit'>('add');
   const [defaultRadius, setDefaultRadius] = useState(0.028);
+  const [activeStagedIndex, setActiveStagedIndex] = useState<number | null>(null);
   const [selectedHoldId, setSelectedHoldId] = useState<number | null>(null);
   const [pendingRadius, setPendingRadius] = useState<number>(0.028);
 
@@ -80,6 +81,13 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   );
   const stagedRejected = rejectedCount(stagedHolds);
   const stagedAcceptedCount = stagedHolds.length - stagedRejected;
+  const activeStagedDraft =
+    activeStagedIndex != null &&
+    stagedHolds[activeStagedIndex] &&
+    !stagedHolds[activeStagedIndex]!.rejected
+      ? stagedHolds[activeStagedIndex]!
+      : null;
+  const liveAddRadius = activeStagedDraft ? activeStagedDraft.radius : defaultRadius;
 
   function updateStaged(snapshotId: number | null, fn: (prev: StagedDraft[]) => StagedDraft[]) {
     if (snapshotId == null) return;
@@ -154,6 +162,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       setSelectedFile(null);
       setSnapshotHolds([]);
       setStagedHolds([]);
+      setActiveStagedIndex(null);
       setSelectedHoldId(null);
       setSelectedSnapshotId(res.snapshot.id);
       await onWallUpdated();
@@ -203,11 +212,43 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   function handleCanvasBackgroundClick(coords: { x: number; y: number }) {
     if (!currentSnapshot || toolMode !== 'add') return;
     setErrorMsg(null);
+    const nextIdx = stagedHolds.length;
     setStagedHolds((prev) => [...prev, { x: coords.x, y: coords.y, radius: defaultRadius }]);
+    setActiveStagedIndex(nextIdx);
+  }
+
+  function handleRadiusSliderChange(nextRadius: number) {
+    setDefaultRadius(nextRadius);
+    if (activeStagedIndex == null || !activeStagedDraft) return;
+    setStagedHolds((prev) =>
+      prev.map((h, i) => {
+        if (i !== activeStagedIndex) return h;
+        if (h.rx != null || h.ry != null) {
+          const scale = h.radius > 0 ? nextRadius / h.radius : 1;
+          return {
+            ...h,
+            radius: nextRadius,
+            ...(h.rx != null ? { rx: Math.min(0.24, Math.max(0.006, h.rx * scale)) } : {}),
+            ...(h.ry != null ? { ry: Math.min(0.24, Math.max(0.006, h.ry * scale)) } : {}),
+          };
+        }
+        return { ...h, radius: nextRadius };
+      })
+    );
   }
 
   function handleStagedHoldClick(index: number) {
+    const target = stagedHolds[index];
     setStagedHolds((prev) => toggleRejected(prev, index));
+    if (target && !target.rejected && activeStagedIndex === index) {
+      setActiveStagedIndex(null);
+    }
+  }
+
+  function handleActiveStagedMove(index: number, coords: { x: number; y: number }) {
+    setStagedHolds((prev) =>
+      prev.map((h, i) => (i === index ? { ...h, x: coords.x, y: coords.y } : h))
+    );
   }
 
   async function handleAutoDetectHolds() {
@@ -227,6 +268,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
         );
       } else {
         updateStaged(detectSnapId, (prev) => [...prev, ...res.candidates]);
+        setActiveStagedIndex(null);
         const skipNote =
           res.skipped_existing > 0 ? ` (${res.skipped_existing} sudah ada, dilewati)` : '';
         setStatusMsg(
@@ -249,6 +291,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       const res = await api.addSnapshotHolds(currentSnapshot.id, acceptedOnly(stagedHolds));
       setSnapshotHolds((prev) => [...prev, ...res.holds]);
       setStagedHolds([]);
+      setActiveStagedIndex(null);
       await onWallUpdated();
       setStatusMsg(`${res.holds.length} hold baru tersimpan.`);
     } catch (err) {
@@ -619,6 +662,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                     setSelectedSnapshotId(snap.id);
                     setSnapshotHolds([]);
                     setSelectedHoldId(null);
+                    setActiveStagedIndex(null);
                     setConfirmResetHolds(false);
                   }}
                 >
@@ -693,43 +737,59 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               </div>
             )}
 
-            <label className="stack" style={{ gap: 4 }}>
-              <span className="muted">Radius Hold: {defaultRadius.toFixed(3)}</span>
-              <input
-                type="range"
-                min={0.012}
-                max={0.07}
-                step={0.002}
-                value={defaultRadius}
-                onChange={(e) => setDefaultRadius(Number(e.target.value))}
-              />
-            </label>
-
             <WallCanvas
               imageUrl={currentSnapshot.image_url}
               width={currentSnapshot.width}
               height={currentSnapshot.height}
               holds={snapshotHolds}
               stagedHolds={stagedHolds}
+              activeStagedIndex={activeStagedIndex}
+              onActiveStagedMove={toolMode === 'add' ? handleActiveStagedMove : undefined}
               highlightHoldId={selectedHoldId}
               onBackgroundClick={toolMode === 'add' ? handleCanvasBackgroundClick : undefined}
               onHoldClick={handleHoldClick}
               onStagedHoldClick={handleStagedHoldClick}
             />
 
+            {toolMode === 'add' && (
+              <label className="stack" style={{ gap: 4 }}>
+                <span className="muted tabular-nums">
+                  {activeStagedDraft
+                    ? `Radius Hold Terakhir: ${liveAddRadius.toFixed(3)}`
+                    : `Radius Hold Default: ${liveAddRadius.toFixed(3)}`}
+                </span>
+                <input
+                  type="range"
+                  min={0.012}
+                  max={0.08}
+                  step={0.002}
+                  value={liveAddRadius}
+                  onChange={(e) => handleRadiusSliderChange(Number(e.target.value))}
+                />
+              </label>
+            )}
+
             {stagedHolds.length > 0 && (
               <div className="warn-box stack" style={{ gap: 8 }}>
                 <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <span>
                     <strong>{stagedAcceptedCount} hold draft</strong>
-                    {stagedRejected > 0 && <> · {stagedRejected} ditolak</>} — tap lingkaran biru untuk tolak
-                    (tap lagi untuk pulihkan), tap foto untuk tambah
+                    {stagedRejected > 0 && <> · {stagedRejected} ditolak</>} — drag lingkaran putih
+                    untuk geser, tap lingkaran biru untuk tolak (tap lagi untuk pulihkan), tap foto
+                    untuk tambah
                   </span>
                   <div className="row">
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => setStagedHolds((prev) => prev.slice(0, -1))}
+                      onClick={() => {
+                        setStagedHolds((prev) => prev.slice(0, -1));
+                        setActiveStagedIndex((prevIdx) => {
+                          if (prevIdx == null) return null;
+                          const nextLen = stagedHolds.length - 1;
+                          return nextLen > 0 && prevIdx >= nextLen ? nextLen - 1 : prevIdx;
+                        });
+                      }}
                       disabled={savingStaged}
                     >
                       Undo
@@ -747,7 +807,10 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => setStagedHolds([])}
+                      onClick={() => {
+                        setStagedHolds([]);
+                        setActiveStagedIndex(null);
+                      }}
                       disabled={savingStaged}
                     >
                       Batal

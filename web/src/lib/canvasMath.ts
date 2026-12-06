@@ -32,6 +32,23 @@ export function clientToNormalized(
   };
 }
 
+export function moveNormalizedPoint(
+  start: { x: number; y: number },
+  dxPx: number,
+  dyPx: number,
+  rectWidth: number,
+  rectHeight: number
+): { x: number; y: number } {
+  if (rectWidth <= 0 || rectHeight <= 0) {
+    return start;
+  }
+  const nextX = clamp(start.x + dxPx / rectWidth, 0, 1);
+  const nextY = clamp(start.y + dyPx / rectHeight, 0, 1);
+  return {
+    x: Math.round(nextX * 10000) / 10000,
+    y: Math.round(nextY * 10000) / 10000,
+  };
+}
 export const MIN_SCALE = 1;
 export const MAX_SCALE = 5;
 

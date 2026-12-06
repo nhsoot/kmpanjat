@@ -10,6 +10,7 @@ import {
 import {
   clampTransform,
   clientToNormalized,
+  moveNormalizedPoint,
   shouldLockTouchPan,
   zoomAroundPoint,
   type CanvasTransform,
@@ -46,6 +47,8 @@ interface WallCanvasProps {
   height: number;
   holds: CanvasHoldItem[];
   stagedHolds?: StagedHoldItem[];
+  activeStagedIndex?: number | null;
+  onActiveStagedMove?: (index: number, coords: { x: number; y: number }) => void;
   selectedHolds?: Map<number, CanvasHoldSelection>;
   dimUnselected?: boolean;
   highlightHoldId?: number | null;
@@ -75,6 +78,8 @@ export function WallCanvas({
   height,
   holds,
   stagedHolds = [],
+  activeStagedIndex = null,
+  onActiveStagedMove,
   selectedHolds,
   dimUnselected = false,
   highlightHoldId = null,
@@ -106,6 +111,13 @@ export function WallCanvas({
     lastPinchMid: null,
   });
   const suppressNextClickRef = useRef(false);
+  const draggingStagedRef = useRef<{
+    index: number;
+    pointerId: number;
+    startClient: { x: number; y: number };
+    startCoords: { x: number; y: number };
+    moved: boolean;
+  } | null>(null);
 
   const vw = 1000;
   const vh = width > 0 && height > 0 ? Math.round((1000 * height) / width) : 1000;
@@ -135,6 +147,7 @@ export function WallCanvas({
       };
       suppressNextClickRef.current = false;
     } else if (pointersRef.current.size === 2) {
+      draggingStagedRef.current = null;
       const pts = Array.from(pointersRef.current.values());
       const box = wrapRef.current?.getBoundingClientRect();
       gestureRef.current.wasMultiTouch = true;
@@ -158,6 +171,7 @@ export function WallCanvas({
     const box = wrap.getBoundingClientRect();
 
     if (pointersRef.current.size === 2) {
+      draggingStagedRef.current = null;
       const pts = Array.from(pointersRef.current.values());
       const dist = distance(pts[0]!, pts[1]!);
       const midX = (pts[0]!.x + pts[1]!.x) / 2 - box.left;
@@ -173,6 +187,25 @@ export function WallCanvas({
       gestureRef.current.lastPinchDist = dist;
       gestureRef.current.lastPinchMid = { x: midX, y: midY };
       suppressNextClickRef.current = true;
+      return;
+    }
+
+    const drag = draggingStagedRef.current;
+    if (drag && drag.pointerId === e.pointerId && pointersRef.current.size === 1) {
+      const dxPx = e.clientX - drag.startClient.x;
+      const dyPx = e.clientY - drag.startClient.y;
+      if (Math.hypot(dxPx, dyPx) >= 3) {
+        drag.moved = true;
+        suppressNextClickRef.current = true;
+      }
+      if (drag.moved && svgRef.current && onActiveStagedMove) {
+        const rect = svgRef.current.getBoundingClientRect();
+        onActiveStagedMove(
+          drag.index,
+          moveNormalizedPoint(drag.startCoords, dxPx, dyPx, rect.width, rect.height)
+        );
+      }
+      gestureRef.current.lastSingle = { x: e.clientX, y: e.clientY };
       return;
     }
 
@@ -197,6 +230,12 @@ export function WallCanvas({
   }
 
   function releasePointer(pointerId: number) {
+    if (draggingStagedRef.current?.pointerId === pointerId) {
+      if (draggingStagedRef.current.moved) {
+        suppressNextClickRef.current = true;
+      }
+      draggingStagedRef.current = null;
+    }
     if (!pointersRef.current.has(pointerId)) return;
     pointersRef.current.delete(pointerId);
     if (pointersRef.current.size < 2) {
@@ -218,6 +257,7 @@ export function WallCanvas({
     };
     const onWindowBlur = () => {
       pointersRef.current.clear();
+      draggingStagedRef.current = null;
       gestureRef.current.lastPinchDist = null;
       gestureRef.current.lastPinchMid = null;
       gestureRef.current.startSingle = null;
@@ -523,9 +563,26 @@ export function WallCanvas({
             const r = Math.max(hold.radius * vw, 10);
             const rx = hold.rx != null ? Math.max(hold.rx * vw, 9) : r;
             const ry = hold.ry != null ? Math.max(hold.ry * vh, 9) : r;
+            const isActiveStaged = !hold.rejected && activeStagedIndex === idx;
+            const canDragStaged = isActiveStaged && Boolean(onActiveStagedMove);
             return (
               <g
                 key={`staged-${idx}`}
+                onPointerDown={(e) => {
+                  if (!canDragStaged || pointersRef.current.size > 0) return;
+                  draggingStagedRef.current = {
+                    index: idx,
+                    pointerId: e.pointerId,
+                    startClient: { x: e.clientX, y: e.clientY },
+                    startCoords: { x: hold.x, y: hold.y },
+                    moved: false,
+                  };
+                  try {
+                    wrapRef.current?.setPointerCapture?.(e.pointerId);
+                  } catch {
+                    // ignore synthetic pointers without capture support
+                  }
+                }}
                 onClick={(e) => {
                   if (onStagedHoldClick) {
                     e.stopPropagation();
@@ -533,7 +590,10 @@ export function WallCanvas({
                     onStagedHoldClick(idx);
                   }
                 }}
-                style={{ cursor: onStagedHoldClick ? 'pointer' : 'inherit' }}
+                style={{
+                  cursor: canDragStaged ? 'grab' : onStagedHoldClick ? 'pointer' : 'inherit',
+                  touchAction: canDragStaged ? 'none' : undefined,
+                }}
               >
                 <ellipse
                   cx={cx}
@@ -542,15 +602,26 @@ export function WallCanvas({
                   ry={Math.max(ry * 1.4, 22)}
                   fill="transparent"
                 />
+                {isActiveStaged && (
+                  <ellipse
+                    cx={cx}
+                    cy={cy}
+                    rx={rx + 5}
+                    ry={ry + 5}
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth={3}
+                  />
+                )}
                 <ellipse
                   cx={cx}
                   cy={cy}
                   rx={rx}
                   ry={ry}
                   fill={hold.rejected ? 'rgba(239, 68, 68, 0.08)' : 'rgba(56, 189, 248, 0.25)'}
-                  stroke={hold.rejected ? '#ef4444' : '#38bdf8'}
-                  strokeWidth={hold.rejected ? 3 : 4}
-                  strokeDasharray={hold.rejected ? '3 6' : '6 4'}
+                  stroke={hold.rejected ? '#ef4444' : isActiveStaged ? '#ffffff' : '#38bdf8'}
+                  strokeWidth={hold.rejected ? 3 : isActiveStaged ? 5 : 4}
+                  strokeDasharray={hold.rejected ? '3 6' : isActiveStaged ? undefined : '6 4'}
                   opacity={hold.rejected ? 0.7 : 1}
                 />
                 {hold.rejected && (
