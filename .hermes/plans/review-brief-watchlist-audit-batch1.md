@@ -14,6 +14,17 @@ Eksekutor: `/model river` (deepseek-v4.1-flash via 9rt)
 - `fix(web): gate desktop wheel zoom with Ctrl, add modal Esc, logout confirm, focus-visible, and touch targets` (Task 5)
 - Task 0 (commit plan) sudah ada sebelum sesi ini; commit brief ini menutup Task 6.
 
+## Aktivasi produksi (`:3456`)
+
+Di-restart setelah review disetujui (kill PID 31896 → launcher `while true` respawn ~3 dtk):
+
+- PID baru `14002`; log `kmpanjat listening on http://127.0.0.1:3456`; `GET /api/walls/xwasi` → 200.
+- `POST /api/problems/5/watchlist` tanpa sesi → **401** (sebelum restart: 404, route belum ada di proses lama).
+- `GET /api/walls/xwasi/problems?watchlist=1` → 200 `{"problems":[]}`.
+- Skema live terisi: `problem_watchlist` + indeks `idx_watchlist_user`; baris 1 wall / 5 problems / 11 attempts / 1 user / 0 watchlist — data lama utuh.
+- Bundle yang disajikan = `assets/index-D6MzgCGW.js` (sama dengan hasil build Task 5).
+- Guest di live: klik bookmark kartu → modal `Masuk Pemanjat`, `aria-pressed` tetap `false`, tanpa error JS. Guest buka `?watchlist=1` → `0 jalur` + "Masuk untuk melihat watchlist jalur kamu." + tombol Masuk.
+
 ## Acceptance Checklist — hasil observasi nyata
 
 ### 1. Build
@@ -29,7 +40,7 @@ Eksekutor: `/model river` (deepseek-v4.1-flash via 9rt)
 
 Runtime: salinan DB via `sqlite3` backup API ke `/data/home/hermes/cache/scratch/kmpanjat-qa/kmpanjat.db`, `UPLOAD_DIR` salinan scratch (780K), server `node dist/server.js` di `127.0.0.1:3459`, akun uji `qatester` didaftarkan lewat API di DB scratch. Setelah uji: proses di-kill, port 3459 mati (`curl` → 000), direktori scratch dihapus.
 
-**sha256 DB live `data/kmpanjat.db`:** `c911913241ff48648f1360041ba6bb41a6fe5e0492b21a2c5d5e89e9c6b513eb` — **identik sebelum dan sesudah**. Tabel `problem_watchlist` hanya muncul di DB scratch.
+**sha256 DB live `data/kmpanjat.db`:** `c911913241ff48648f1360041ba6bb41a6fe5e0492b21a2c5d5e89e9c6b513eb` — **identik sebelum dan sesudah** sesi QA. Tabel `problem_watchlist` saat itu hanya ada di DB scratch. Setelah restart produksi hash berubah jadi `c5f6d22190f77df0fe6533c1a64343cd0f01ba0c568992684e44ce1215cea157` — perubahan berasal dari DDL tabel baru, bukan data uji (hitungan baris sama).
 
 **Mobile 360×740** (device metrics override, mobile=true):
 
@@ -63,10 +74,9 @@ Runtime: salinan DB via `sqlite3` backup API ke `/data/home/hermes/cache/scratch
 
 - Perangkat fisik: pinch-zoom dua jari di iOS Safari / Chrome Android, `touch-action` di canvas, dan safe-area.
 - Visual `:focus-visible` (hanya dicek via CSS rule, tidak ada screenshot perbandingan).
-- Guest membuka `?watchlist=1` (kode menampilkan CTA "Masuk", belum diuji di browser).
 - Isolasi watchlist antar dua user berbeda (hanya 1 user uji).
 - Kebocoran state antar halaman setelah logout (token session di DB scratch dihapus bersama scratch dir).
-- DB live `:3456` **belum** punya tabel `problem_watchlist` sampai proses kmpanjat di-restart; endpoint watchlist pada server live akan 500/404 sampai restart.
+- Uji beban nyata (banyak user menulis watchlist bersamaan) — belum ada.
 
 ## Perintah re-verify (read-only, tanpa menyentuh DB live)
 
