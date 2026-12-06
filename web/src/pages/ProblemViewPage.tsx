@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api.ts';
 import { PanelSwitcher } from '../components/PanelSwitcher.tsx';
 import {
@@ -19,6 +19,7 @@ const numFmt = new Intl.NumberFormat('id-ID');
 
 export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   const { id } = useParams();
+  const navigate = useNavigate();
   const problemId = Number(id);
 
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
@@ -34,6 +35,9 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   const [faBanner, setFaBanner] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [flashConflict, setFlashConflict] = useState(false);
+  const [watchlistBusy, setWatchlistBusy] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [archiving, setArchiving] = useState(false);
 
   const loadProblem = useCallback(async () => {
     if (!Number.isInteger(problemId) || problemId <= 0) {
@@ -184,6 +188,37 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
     }
   }
 
+  async function handleToggleWatchlist() {
+    if (!problem) return;
+    if (!user) {
+      onOpenAuth();
+      return;
+    }
+    const next = !problem.in_watchlist;
+    setWatchlistBusy(true);
+    setFeedback(null);
+    try {
+      if (next) await api.addWatchlist(problem.id);
+      else await api.removeWatchlist(problem.id);
+      setProblem((prev) => (prev ? { ...prev, in_watchlist: next } : prev));
+      setFeedback(next ? 'Disimpan ke Watchlist.' : 'Dihapus dari Watchlist.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Gagal memperbarui Watchlist');
+    } finally {
+      setWatchlistBusy(false);
+    }
+  }
+
+  async function confirmAndArchive() {
+    setArchiving(true);
+    try {
+      await toggleArchive();
+      setConfirmArchive(false);
+    } finally {
+      setArchiving(false);
+    }
+  }
+
   async function toggleArchive() {
     if (!problem) return;
     const nextStatus = problem.status === 'active' ? 'archived' : 'active';
@@ -196,7 +231,18 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   }
 
   if (loading) return <div className="card muted">Memuat detail jalur...</div>;
-  if (!problem || !currentSnapshot) return <div className="error-box">{error ?? 'Jalur tidak ditemukan'}</div>;
+  if (!problem || !currentSnapshot) {
+    return (
+      <div className="stack">
+        <div className="error-box">{error ?? 'Jalur tidak ditemukan'}</div>
+        <div>
+          <Link to="/w/xwasi" className="btn btn-sm">
+            ← Kembali ke Daftar Jalur
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const canFlash = !problem.my_attempts || problem.my_attempts.count === 0;
   const canManage = user && (user.id === problem.setter.id || user.role === 'admin');
@@ -204,9 +250,16 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <Link to="/w/xwasi" className="btn btn-sm">
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => {
+            if (window.history.length > 1) navigate(-1);
+            else navigate('/w/xwasi');
+          }}
+        >
           ← Jalur
-        </Link>
+        </button>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <span className="grade-pill" style={{ color: problem.grade.color }}>
             <span className="grade-dot" style={{ background: problem.grade.color }} />
@@ -420,9 +473,22 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
             </div>
 
             {pickingFellHold && (
-              <div className="muted">
-                Tap hold di foto wall untuk menandai di mana kamu jatuh (opsional).{' '}
-                {fellHoldId ? `Hold #${fellHoldId} dipilih.` : 'Belum pilih hold jatuh.'}
+              <div className="row" style={{ alignItems: 'flex-start', gap: 8 }}>
+                <div className="muted" style={{ flex: 1 }}>
+                  Tap hold di foto wall untuk menandai di mana kamu jatuh (opsional).{' '}
+                  {fellHoldId ? `Hold #${fellHoldId} dipilih.` : 'Belum pilih hold jatuh.'}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={submitting}
+                  onClick={() => {
+                    setPickingFellHold(false);
+                    setFellHoldId(null);
+                  }}
+                >
+                  Batal
+                </button>
               </div>
             )}
 
@@ -441,12 +507,57 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
         <Link to={`/w/xwasi/create?remix=${problem.id}`} className="btn" style={{ flex: 1 }}>
           Remix Jalur Ini
         </Link>
-        {canManage && (
+        <button
+          type="button"
+          className={`btn ${problem.in_watchlist ? 'btn-watchlist-active' : ''}`}
+          style={{ flex: 1 }}
+          disabled={watchlistBusy}
+          onClick={() => void handleToggleWatchlist()}
+        >
+          {problem.in_watchlist ? '★ Tersimpan' : '☆ Watchlist'}
+        </button>
+        {canManage && problem.status === 'archived' && (
           <button type="button" className="btn btn-danger" onClick={() => void toggleArchive()}>
-            {problem.status === 'active' ? 'Arsipkan' : 'Aktifkan Lagi'}
+            Aktifkan Lagi
           </button>
         )}
       </div>
+
+      {canManage && problem.status === 'active' && (
+        confirmArchive ? (
+          <div className="warn-box stack">
+            <span>Arsipkan jalur ini? Jalur tidak akan tampil di daftar aktif.</span>
+            <div className="row" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                disabled={archiving}
+                onClick={() => void confirmAndArchive()}
+              >
+                Ya, Arsipkan
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={archiving}
+                onClick={() => setConfirmArchive(false)}
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="row-wrap">
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => setConfirmArchive(true)}
+            >
+              Arsipkan
+            </button>
+          </div>
+        )
+      )}
 
       {problem.remixes.length > 0 && (
         <div className="card stack">

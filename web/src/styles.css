@@ -663,6 +663,12 @@ button,
   color: var(--text);
 }
 
+.btn-watchlist-active {
+  color: var(--warning);
+  border-color: rgba(250, 204, 21, 0.45);
+  background: rgba(250, 204, 21, 0.12);
+}
+
 .watchlist-icon-btn.active {
   color: var(--warning);
   border-color: rgba(250, 204, 21, 0.45);
