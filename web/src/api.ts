@@ -187,6 +187,8 @@ export const api = {
       grade_id?: number;
       mode?: ProblemMode | '';
       unclaimed_fa?: boolean;
+      watchlist?: boolean;
+      unsent?: boolean;
       q?: string;
       sort?: 'newest' | 'sends' | 'grade_asc' | 'grade_desc';
     }
@@ -195,10 +197,20 @@ export const api = {
     if (params?.grade_id) qs.set('grade_id', String(params.grade_id));
     if (params?.mode) qs.set('mode', params.mode);
     if (params?.unclaimed_fa) qs.set('unclaimed_fa', '1');
+    if (params?.watchlist) qs.set('watchlist', '1');
+    if (params?.unsent) qs.set('unsent', '1');
     if (params?.q?.trim()) qs.set('q', params.q.trim());
     if (params?.sort) qs.set('sort', params.sort);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return requestJson(`/api/walls/${encodeURIComponent(slug)}/problems${suffix}`);
+  },
+
+  addWatchlist(problemId: number): Promise<{ in_watchlist: boolean }> {
+    return requestJson(`/api/problems/${problemId}/watchlist`, { method: 'POST' });
+  },
+
+  removeWatchlist(problemId: number): Promise<{ in_watchlist: boolean }> {
+    return requestJson(`/api/problems/${problemId}/watchlist`, { method: 'DELETE' });
   },
 
   createProblem(

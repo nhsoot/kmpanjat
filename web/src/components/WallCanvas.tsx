@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type WheelEvent,
 } from 'react';
+import { HOLD_ROLE_LABELS } from '../lib/holdRoles.ts';
 import {
   clampTransform,
   clientToNormalized,
@@ -380,19 +381,19 @@ export function WallCanvas({
           <div className="wall-legend-pill">
             <span className="row" style={{ gap: 4 }}>
               <span className="grade-dot" style={{ background: 'var(--start)' }} />
-              Start
+              {HOLD_ROLE_LABELS.start}
             </span>
             <span className="row" style={{ gap: 4 }}>
               <span className="grade-dot" style={{ background: 'var(--hand)' }} />
-              Hand
+              {HOLD_ROLE_LABELS.hand}
             </span>
             <span className="row" style={{ gap: 4 }}>
               <span className="grade-dot" style={{ background: 'var(--foot)' }} />
-              Foot
+              {HOLD_ROLE_LABELS.foot}
             </span>
             <span className="row" style={{ gap: 4 }}>
               <span className="grade-dot" style={{ background: 'var(--top)' }} />
-              Top
+              {HOLD_ROLE_LABELS.top}
             </span>
           </div>
         ) : (

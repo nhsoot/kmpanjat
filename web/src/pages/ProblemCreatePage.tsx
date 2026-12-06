@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api.ts';
 import { PanelSwitcher } from '../components/PanelSwitcher.tsx';
 import { WallCanvas, type CanvasHoldSelection } from '../components/WallCanvas.tsx';
+import { HOLD_ROLE_LABELS } from '../lib/holdRoles.ts';
 import type { AuthUser, HoldRole, ProblemMode, WallDetailResponse } from '../types.ts';
 
 interface ProblemCreatePageProps {
@@ -19,10 +20,10 @@ interface DraftHold {
 }
 
 const ROLE_OPTIONS: Array<{ role: HoldRole; label: string; color: string }> = [
-  { role: 'start', label: 'Start', color: '#22c55e' },
-  { role: 'hand', label: 'Hand', color: '#38bdf8' },
-  { role: 'foot', label: 'Foot', color: '#facc15' },
-  { role: 'top', label: 'Top', color: '#ef4444' },
+  { role: 'start', label: HOLD_ROLE_LABELS.start, color: '#22c55e' },
+  { role: 'hand', label: HOLD_ROLE_LABELS.hand, color: '#38bdf8' },
+  { role: 'foot', label: HOLD_ROLE_LABELS.foot, color: '#facc15' },
+  { role: 'top', label: HOLD_ROLE_LABELS.top, color: '#ef4444' },
 ];
 
 export function ProblemCreatePage({

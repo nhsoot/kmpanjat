@@ -7,6 +7,7 @@ import {
   type CanvasHoldItem,
   type CanvasHoldSelection,
 } from '../components/WallCanvas.tsx';
+import { HOLD_ROLE_LABELS } from '../lib/holdRoles.ts';
 import type { AttemptOutcome, AuthUser, ProblemDetail, WallHold } from '../types.ts';
 
 interface ProblemViewPageProps {
@@ -303,7 +304,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
               <div className="row-wrap">
                 {problem.holds.map((h) => (
                   <span key={h.hold_id} className="badge">
-                    #{h.step_order} ({h.role}
+                    #{h.step_order} ({HOLD_ROLE_LABELS[h.role]}
                     {usedSnapshots.length > 1 && h.panel_label ? ` • ${h.panel_label}` : ''})
                   </span>
                 ))}

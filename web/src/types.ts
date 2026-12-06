@@ -55,6 +55,7 @@ export interface WallHold {
 export type HoldRole = 'start' | 'hand' | 'foot' | 'top';
 export type ProblemMode = 'normal' | 'addon';
 export type AttemptOutcome = 'try' | 'send' | 'flash';
+export type MyProblemStatus = 'flashed' | 'sent' | 'tried' | null;
 
 export interface ProblemHold {
   hold_id: number;
@@ -113,6 +114,8 @@ export interface ProblemSummary {
   try_count: number;
   fa_user: FaUser | null;
   preview?: ProblemPreview;
+  in_watchlist?: boolean;
+  my_status?: MyProblemStatus;
 }
 
 export interface ProblemDetail extends ProblemSummary {
