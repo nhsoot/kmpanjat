@@ -180,12 +180,30 @@ describe('problem watchlist and personal my_status filters', () => {
     expect(((await listAfter.json()) as { problems: unknown[] }).problems).toEqual([]);
   });
 
-  it('returns 404 when toggling watchlist on unknown problem id', async () => {
-    const res = await app.request('/api/problems/99999/watchlist', {
+  it('returns 404 on unknown problem id and 400 on invalid id for POST/DELETE watchlist', async () => {
+    const postUnknown = await app.request('/api/problems/99999/watchlist', {
       method: 'POST',
       headers: { Authorization: `Bearer ${climberAToken}` },
     });
-    expect(res.status).toBe(404);
+    expect(postUnknown.status).toBe(404);
+
+    const delUnknown = await app.request('/api/problems/99999/watchlist', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${climberAToken}` },
+    });
+    expect(delUnknown.status).toBe(404);
+
+    const postBad = await app.request('/api/problems/abc/watchlist', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${climberAToken}` },
+    });
+    expect(postBad.status).toBe(400);
+
+    const delBad = await app.request('/api/problems/0/watchlist', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${climberAToken}` },
+    });
+    expect(delBad.status).toBe(400);
   });
 
   it('computes my_status (flashed/sent/tried/null) and filters unsent=1 accurately', async () => {
@@ -231,5 +249,22 @@ describe('problem watchlist and personal my_status filters', () => {
       (p) => p.id
     );
     expect(unsentIds).toEqual([prob3Id]);
+
+    // Combined watchlist=1&unsent=1 intersects both filters
+    await app.request(`/api/problems/${prob1Id}/watchlist`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${climberAToken}` },
+    });
+    await app.request(`/api/problems/${prob3Id}/watchlist`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${climberAToken}` },
+    });
+    const combinedRes = await app.request('/api/walls/xwasi/problems?watchlist=1&unsent=1', {
+      headers: { Authorization: `Bearer ${climberAToken}` },
+    });
+    const combinedIds = ((await combinedRes.json()) as { problems: Array<{ id: number }> }).problems.map(
+      (p) => p.id
+    );
+    expect(combinedIds).toEqual([prob3Id]);
   });
 });

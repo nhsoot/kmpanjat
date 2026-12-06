@@ -33,10 +33,12 @@ function StatusPill({ status }: { status: ProblemSummary['my_status'] }) {
 
 function WatchlistButton({
   active,
+  disabled = false,
   onClick,
   className = '',
 }: {
   active: boolean;
+  disabled?: boolean;
   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
   className?: string;
 }) {
@@ -45,6 +47,7 @@ function WatchlistButton({
       type="button"
       className={`watchlist-icon-btn ${active ? 'active' : ''} ${className}`}
       onClick={onClick}
+      disabled={disabled}
       aria-pressed={active}
       aria-label={active ? 'Hapus dari Watchlist' : 'Simpan ke Watchlist'}
       title={active ? 'Hapus dari Watchlist' : 'Simpan ke Watchlist'}
@@ -74,6 +77,9 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<BrowseViewMode>(loadInitialViewMode);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [pendingWatchlistIds, setPendingWatchlistIds] = useState<Set<number>>(() => new Set());
+  const pendingWatchlistRef = useRef<Set<number>>(new Set());
+  const prevUserIdRef = useRef<number | null>(user?.id ?? null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const q = searchParams.get('q') ?? '';
@@ -163,13 +169,34 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
     };
   }, [gradeId, mode, unclaimedFa, watchlistOnly, unsentOnly, q, sort, user?.id, refreshKey]);
 
+  // Clear personal-only URL filters when the user actively logs out (not on initial auth hydration).
+  useEffect(() => {
+    const prevId = prevUserIdRef.current;
+    const currId = user?.id ?? null;
+    prevUserIdRef.current = currId;
+    if (prevId !== null && currId === null && (watchlistOnly || unsentOnly)) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('watchlist');
+          next.delete('unsent');
+          return next;
+        },
+        { replace: true }
+      );
+    }
+  }, [user?.id, watchlistOnly, unsentOnly, setSearchParams]);
+
   async function toggleWatchlist(e: MouseEvent<HTMLButtonElement>, problem: ProblemSummary) {
-    e.preventDefault();
     e.stopPropagation();
     if (!user) {
       onOpenAuth();
       return;
     }
+    if (pendingWatchlistRef.current.has(problem.id)) return;
+    pendingWatchlistRef.current.add(problem.id);
+    setPendingWatchlistIds(new Set(pendingWatchlistRef.current));
+
     const next = !problem.in_watchlist;
     setProblems((prev) => {
       if (next) return prev.map((p) => (p.id === problem.id ? { ...p, in_watchlist: true } : p));
@@ -184,6 +211,9 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal memperbarui Watchlist');
       setRefreshKey((k) => k + 1);
+    } finally {
+      pendingWatchlistRef.current.delete(problem.id);
+      setPendingWatchlistIds(new Set(pendingWatchlistRef.current));
     }
   }
 
@@ -280,22 +310,36 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
             className={`chip ${watchlistOnly ? 'active' : ''}`}
             aria-pressed={watchlistOnly}
             onClick={() => {
+              if (watchlistOnly) {
+                updateParam('watchlist', null);
+                return;
+              }
               if (!user) {
                 onOpenAuth();
                 return;
               }
-              updateParam('watchlist', watchlistOnly ? null : '1');
+              updateParam('watchlist', '1');
             }}
           >
             ★ Watchlist
           </button>
 
-          {user && (
+          {(user || unsentOnly) && (
             <button
               type="button"
               className={`chip ${unsentOnly ? 'active' : ''}`}
               aria-pressed={unsentOnly}
-              onClick={() => updateParam('unsent', unsentOnly ? null : '1')}
+              onClick={() => {
+                if (unsentOnly) {
+                  updateParam('unsent', null);
+                  return;
+                }
+                if (!user) {
+                  onOpenAuth();
+                  return;
+                }
+                updateParam('unsent', '1');
+              }}
             >
               Belum Send
             </button>
@@ -350,9 +394,14 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
           {watchlistOnly && !user ? (
             <>
               <span className="muted">Masuk untuk melihat watchlist jalur kamu.</span>
-              <button type="button" className="btn btn-primary" onClick={onOpenAuth}>
-                Masuk
-              </button>
+              <div className="row" style={{ gap: 8 }}>
+                <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={onOpenAuth}>
+                  Masuk
+                </button>
+                <button type="button" className="btn" onClick={resetFilters}>
+                  Reset Filter
+                </button>
+              </div>
             </>
           ) : hasActiveFilters ? (
             <>
@@ -373,8 +422,13 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
       ) : viewMode === 'card' ? (
         <div className="route-grid">
           {problems.map((p) => (
-            <Link key={p.id} to={`/w/xwasi/p/${p.id}`} className="route-visual-card">
+            <article key={p.id} className="route-visual-card">
               <ProblemThumbnail preview={p.preview} variant="card" hidePanelBadge />
+              <Link
+                to={`/w/xwasi/p/${p.id}`}
+                className="route-visual-overlay-link"
+                aria-label={p.name}
+              />
               <div className="route-visual-top">
                 <div className="row" style={{ gap: 4, flexWrap: 'wrap', minWidth: 0 }}>
                   {p.mode === 'addon' && <span className="tag-pill tag-mode">Add-On</span>}
@@ -394,6 +448,7 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
                   </span>
                   <WatchlistButton
                     active={Boolean(p.in_watchlist)}
+                    disabled={pendingWatchlistIds.has(p.id)}
                     onClick={(e) => void toggleWatchlist(e, p)}
                   />
                 </div>
@@ -419,20 +474,24 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
                   )}
                 </div>
               </div>
-            </Link>
+            </article>
           ))}
         </div>
       ) : (
         <div className="route-list">
           {problems.map((p) => (
-            <Link key={p.id} to={`/w/xwasi/p/${p.id}`} className="route-card">
+            <article key={p.id} className="route-card">
               <div className="route-card-row">
                 <ProblemThumbnail preview={p.preview} />
                 <div className="route-card-body">
                   <div className="route-card-head" style={{ flexWrap: 'wrap' }}>
-                    <span className="route-card-title" title={p.name}>
+                    <Link
+                      to={`/w/xwasi/p/${p.id}`}
+                      className="route-card-title route-stretched-link"
+                      title={p.name}
+                    >
                       {p.name}
-                    </span>
+                    </Link>
                     <div className="row" style={{ gap: 5, flexShrink: 0 }}>
                       {p.mode === 'addon' && <span className="tag-pill tag-mode">Add-On</span>}
                       <StatusPill status={p.my_status} />
@@ -445,6 +504,7 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
                       )}
                       <WatchlistButton
                         active={Boolean(p.in_watchlist)}
+                        disabled={pendingWatchlistIds.has(p.id)}
                         onClick={(e) => void toggleWatchlist(e, p)}
                       />
                     </div>
@@ -475,7 +535,7 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
                   </div>
                 </div>
               </div>
-            </Link>
+            </article>
           ))}
         </div>
       )}

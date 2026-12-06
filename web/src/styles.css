@@ -276,6 +276,7 @@ button,
 }
 
 .route-card {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
@@ -286,6 +287,18 @@ button,
   text-decoration: none;
   color: inherit;
   transition: background 140ms ease, border-color 140ms ease;
+}
+
+.route-stretched-link {
+  text-decoration: none;
+  color: inherit;
+}
+
+.route-stretched-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -474,11 +487,24 @@ button,
   transform: scale(0.985);
 }
 
+.route-visual-overlay-link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--radius-card);
+}
+
+.route-visual-overlay-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
 .route-visual-top {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
+  z-index: 2;
   padding: 7px;
   display: flex;
   align-items: flex-start;
@@ -491,7 +517,7 @@ button,
   display: flex;
   align-items: center;
   gap: 4px;
-  pointer-events: auto;
+  pointer-events: none;
   flex-shrink: 0;
 }
 
@@ -512,6 +538,8 @@ button,
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 2;
+  pointer-events: none;
   padding: 26px 8px 8px;
   background: linear-gradient(
     180deg,
@@ -651,6 +679,9 @@ button,
 }
 
 .watchlist-icon-btn {
+  position: relative;
+  z-index: 3;
+  pointer-events: auto;
   min-width: 40px;
   min-height: 40px;
   padding: 0;
@@ -664,6 +695,11 @@ button,
   cursor: pointer;
   flex-shrink: 0;
   touch-action: manipulation;
+}
+
+.watchlist-icon-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .watchlist-icon-btn:hover {

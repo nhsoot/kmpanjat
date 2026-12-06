@@ -2,8 +2,8 @@
 
 Tanggal: 2026-12-06
 Plan: `.hermes/plans/2026-12-06_141500-watchlist-audit-batch1-hold-labels.md`
-Status: **verified per-task, not reviewed**
-Eksekutor: `/model river` (deepseek-v4.1-flash via 9rt)
+Status: **reviewed & approved** (review pass pada `/model berat` + seluruh temuan Medium & Low dibereskan)
+Eksekutor: `/model river` (deepseek-v4.1-flash via 9rt); review & perbaikan: `/model berat`
 
 ## Commit per task
 
@@ -22,8 +22,20 @@ Di-restart setelah review disetujui (kill PID 31896 → launcher `while true` re
 - `POST /api/problems/5/watchlist` tanpa sesi → **401** (sebelum restart: 404, route belum ada di proses lama).
 - `GET /api/walls/xwasi/problems?watchlist=1` → 200 `{"problems":[]}`.
 - Skema live terisi: `problem_watchlist` + indeks `idx_watchlist_user`; baris 1 wall / 5 problems / 11 attempts / 1 user / 0 watchlist — data lama utuh.
-- Bundle yang disajikan = `assets/index-D6MzgCGW.js` (sama dengan hasil build Task 5).
-- Guest di live: klik bookmark kartu → modal `Masuk Pemanjat`, `aria-pressed` tetap `false`, tanpa error JS. Guest buka `?watchlist=1` → `0 jalur` + "Masuk untuk melihat watchlist jalur kamu." + tombol Masuk.
+- Bundle yang disajikan = `assets/index-D4Gbpq64.js` + `assets/index-CHr_3TSm.css` (diperbarui pasca-perbaikan review; disajikan langsung dari `public/` tanpa perlu restart proses Node karena backend tidak berubah).
+- Guest di live: klik bookmark kartu → modal `Masuk Pemanjat`, `aria-pressed` tetap `false`, tanpa error JS. Guest buka `?watchlist=1` → `0 jalur` + "Masuk untuk melihat watchlist jalur kamu." + tombol `Masuk` & `Reset Filter`; klik chip `★ Watchlist` aktif langsung mematikan filter tanpa jebakan modal.
+
+## Hasil Review & Perbaikan Pasca-Review
+
+Review terhadap `e052d31..HEAD` (termasuk pembuktian RED-first di git worktree `10f1cf4^`: 3/4 test di `tests/watchlist.test.ts` gagal sebelum implementasi) menemukan 3 isu Medium dan 5 catatan Low, seluruhnya sudah diperbaiki & diverifikasi di Chromium (scratch `:3459`, `sha256` DB live utuh):
+
+1. **Guest `?watchlist=1` & `?unsent=1` (`WallBrowsePage.tsx`):** klik chip aktif kini selalu mematikan filter sebelum cek login; empty state guest watchlist menambah tombol `Reset Filter`; logout aktif otomatis membersihkan `watchlist`/`unsent` dari URL tanpa merusak persistensi reload saat sesi masih masuk.
+2. **Stretched-link kartu & daftar (`WallBrowsePage.tsx`, `styles.css`):** mengganti `<Link>` pembungkus dengan `<article>` + overlay/stretched `<Link>` sehingga `0` elemen interaktif bersarang (`a button` = 0) di tampilan List maupun Card.
+3. **Guard in-flight Watchlist per item (`WallBrowsePage.tsx`):** mencegah race condition klik ganda pada bintang di daftar jalur.
+4. **Tombol `← Jalur` (`ProblemViewPage.tsx`):** memakai `window.history.state?.idx > 0` alih-alih `window.history.length > 1` agar kunjungan direct link di tab ber-riwayat tidak melempar keluar app.
+5. **Reset state lintas jalur/akun (`ProblemViewPage.tsx`):** `confirmArchive`, `pickingFellHold`, `fellHoldId`, `feedback`, `faBanner`, `flashConflict` di-reset saat `problemId` atau `user?.id` berubah (`selectedSnapshotId` di-reset saat `problemId` berubah).
+6. **Perluasan `tests/watchlist.test.ts`:** tambah cakupan `DELETE /api/problems/99999/watchlist` (404), invalid ID `abc`/`0` (400), dan kombinasi `?watchlist=1&unsent=1`.
+7. **Verifikasi 2-user & mobile logout:** isolasi watchlist `ReviewerA` vs `ReviewerB` terverifikasi di browser (`0` kartu untuk B); `.logout-confirm` di header `360×740` tidak overflow (`scrollW 360 = innerW 360`).
 
 ## Acceptance Checklist — hasil observasi nyata
 

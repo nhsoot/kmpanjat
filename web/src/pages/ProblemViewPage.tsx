@@ -57,6 +57,16 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   }, [problemId]);
 
   useEffect(() => {
+    setSelectedSnapshotId(null);
+  }, [problemId]);
+
+  useEffect(() => {
+    setConfirmArchive(false);
+    setPickingFellHold(false);
+    setFellHoldId(null);
+    setFeedback(null);
+    setFaBanner(false);
+    setFlashConflict(false);
     setLoading(true);
     void loadProblem();
   }, [loadProblem, user?.id]);
@@ -254,7 +264,8 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
           type="button"
           className="btn btn-sm"
           onClick={() => {
-            if (window.history.length > 1) navigate(-1);
+            const histIdx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+            if (histIdx > 0) navigate(-1);
             else navigate('/w/xwasi');
           }}
         >
