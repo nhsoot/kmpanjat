@@ -6,7 +6,6 @@ import {
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
-  type WheelEvent,
 } from 'react';
 import { HOLD_ROLE_LABELS } from '../lib/holdRoles.ts';
 import {
@@ -338,19 +337,26 @@ export function WallCanvas({
     };
   }, []);
 
-  function handlePointerEnd(e: PointerEvent<HTMLDivElement>) {
-    releasePointer(e.pointerId, e.type === 'pointerup', e.clientX, e.clientY);
-  }
-
-  function handleWheel(e: WheelEvent<HTMLDivElement>) {
+  // Native non-passive listener: plain wheel scrolls the page, Ctrl/Cmd+wheel (or trackpad pinch) zooms.
+  useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    if (!e.ctrlKey && transform.scale <= 1.01 && e.deltaY > 0) return;
-    const box = wrap.getBoundingClientRect();
-    const cx = e.clientX - box.left;
-    const cy = e.clientY - box.top;
-    const factor = e.deltaY < 0 ? 1.15 : 0.87;
-    setTransform((prev) => zoomAroundPoint(prev, factor, cx, cy, box.width, box.height));
+    function onWheel(e: globalThis.WheelEvent) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const box = wrapRef.current?.getBoundingClientRect();
+      if (!box) return;
+      const cx = e.clientX - box.left;
+      const cy = e.clientY - box.top;
+      const factor = e.deltaY < 0 ? 1.15 : 0.87;
+      setTransform((prev) => zoomAroundPoint(prev, factor, cx, cy, box.width, box.height));
+    }
+    wrap.addEventListener('wheel', onWheel, { passive: false });
+    return () => wrap.removeEventListener('wheel', onWheel);
+  }, []);
+
+  function handlePointerEnd(e: PointerEvent<HTMLDivElement>) {
+    releasePointer(e.pointerId, e.type === 'pointerup', e.clientX, e.clientY);
   }
 
   function consumeTapGuard(): boolean {
@@ -438,7 +444,6 @@ export function WallCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
-        onWheel={handleWheel}
       >
         <div
           className="wall-canvas-stage"

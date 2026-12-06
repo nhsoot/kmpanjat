@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api.ts';
 import type { AuthUser } from '../types.ts';
 
@@ -14,6 +14,15 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e: globalThis.KeyboardEvent) {
+      if (e.key === 'Escape') onClose();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -42,9 +51,17 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card stack" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-card stack"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <strong>{tab === 'login' ? 'Masuk Pemanjat' : 'Daftar Pemanjat Baru'}</strong>
+          <strong id="auth-modal-title">
+            {tab === 'login' ? 'Masuk Pemanjat' : 'Daftar Pemanjat Baru'}
+          </strong>
           <button type="button" className="btn btn-sm" onClick={onClose}>
             Tutup
           </button>

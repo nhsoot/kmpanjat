@@ -203,6 +203,12 @@ button,
   white-space: nowrap;
 }
 
+.logout-confirm {
+  gap: 6px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
 .user-pill-dot {
   width: 7px;
   height: 7px;
@@ -418,8 +424,9 @@ button,
 }
 
 .view-toggle-btn {
-  min-width: 34px;
-  height: 30px;
+  min-width: 40px;
+  width: 40px;
+  height: 38px;
   padding: 0 7px;
   border: none;
   border-radius: 6px;
@@ -644,8 +651,8 @@ button,
 }
 
 .watchlist-icon-btn {
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 40px;
+  min-height: 40px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -736,7 +743,7 @@ button,
 }
 
 .btn-sm {
-  min-height: 34px;
+  min-height: 40px;
   padding: 0 11px;
   font-size: 0.8rem;
 }
@@ -763,6 +770,15 @@ button,
 .textarea {
   min-height: 78px;
   resize: vertical;
+}
+
+a:focus-visible,
+button:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .search-wrap {
@@ -962,8 +978,9 @@ button,
 }
 
 .wall-zoom-icon-btn {
-  min-width: 36px;
-  height: 36px;
+  min-width: 40px;
+  width: 40px;
+  height: 40px;
   padding: 0 8px;
   border: none;
   border-radius: 6px;
@@ -1257,6 +1274,27 @@ button,
   .search-input,
   .filter-select {
     font-size: 14px;
+  }
+
+  .btn-sm {
+    min-height: 36px;
+  }
+
+  .view-toggle-btn {
+    min-width: 34px;
+    width: 34px;
+    height: 32px;
+  }
+
+  .wall-zoom-icon-btn {
+    min-width: 36px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .watchlist-icon-btn {
+    min-width: 34px;
+    min-height: 34px;
   }
 
   .app-shell {

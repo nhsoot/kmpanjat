@@ -13,6 +13,7 @@ export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [wallData, setWallData] = useState<WallDetailResponse | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   const refreshWall = useCallback(async () => {
     try {
@@ -31,7 +32,12 @@ export function App() {
     void refreshWall();
   }, [refreshWall]);
 
+  useEffect(() => {
+    setConfirmLogout(false);
+  }, [user?.id]);
+
   async function handleLogout() {
+    setConfirmLogout(false);
     await api.logout().catch(() => {});
     setUser(null);
   }
@@ -45,9 +51,11 @@ export function App() {
             <div className="brand">
               <span className="brand-title">{wallData?.wall.name ?? 'Boulder XWASI'}</span>
               <span className="brand-sub">
-                {wallData?.active_snapshot
-                  ? `Snapshot v${wallData.active_snapshot.version} • ${wallData.holds.length} hold`
-                  : 'Belum ada foto wall'}
+                {wallData?.active_snapshots && wallData.active_snapshots.length > 1
+                  ? `${wallData.active_snapshots.length} papan • ${wallData.holds.length} hold`
+                  : wallData?.active_snapshot
+                    ? `Snapshot v${wallData.active_snapshot.version} • ${wallData.holds.length} hold`
+                    : 'Belum ada foto wall'}
               </span>
             </div>
           </Link>
@@ -104,11 +112,31 @@ export function App() {
 
           <div className="row">
             {user ? (
-              <>
+              confirmLogout ? (
+                <div className="logout-confirm row" role="group" aria-label="Konfirmasi keluar">
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={() => {
+                      setConfirmLogout(false);
+                      void handleLogout();
+                    }}
+                  >
+                    Keluar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setConfirmLogout(false)}
+                  >
+                    Batal
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
                   className="user-pill"
-                  onClick={handleLogout}
+                  onClick={() => setConfirmLogout(true)}
                   title="Klik untuk keluar"
                 >
                   <span className="user-pill-dot" aria-hidden="true" />
@@ -117,7 +145,7 @@ export function App() {
                     Keluar
                   </span>
                 </button>
-              </>
+              )
             ) : (
               <button
                 type="button"
