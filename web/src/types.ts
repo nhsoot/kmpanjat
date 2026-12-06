@@ -76,6 +76,24 @@ export interface FaUser {
   created_at: string;
 }
 
+export interface ProblemPreviewHold {
+  x: number;
+  y: number;
+  radius: number;
+  rx: number | null;
+  ry: number | null;
+  role: HoldRole;
+}
+
+export interface ProblemPreview {
+  image_url: string;
+  width: number;
+  height: number;
+  panel_label: string;
+  panel_count: number;
+  holds: ProblemPreviewHold[];
+}
+
 export interface ProblemSummary {
   id: number;
   wall_id: number;
@@ -94,6 +112,7 @@ export interface ProblemSummary {
   send_count: number;
   try_count: number;
   fa_user: FaUser | null;
+  preview?: ProblemPreview;
 }
 
 export interface ProblemDetail extends ProblemSummary {

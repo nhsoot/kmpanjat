@@ -469,5 +469,74 @@ describe('problems CRUD, mode addon, partial-reset, and remix', () => {
     };
     expect(body.problem.snapshots.map((s) => s.panel_label)).toEqual(['Papan 1', 'Corner']);
     expect(body.problem.snapshots.map((s) => s.hold_count)).toEqual([1, 1]);
+
+    const listRes = await app.request('/api/walls/xwasi/problems');
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      problems: Array<{
+        name: string;
+        preview?: {
+          image_url: string;
+          panel_label: string;
+          panel_count: number;
+          holds: Array<{ role: string }>;
+        };
+      }>;
+    };
+    const traverse = listBody.problems.find((p) => p.name === 'Traverse Corner');
+    expect(traverse?.preview).toBeDefined();
+    expect(traverse?.preview?.panel_count).toBe(2);
+    expect(traverse?.preview?.image_url).toMatch(/^\/uploads\/.+\.webp$/);
+    expect(traverse?.preview?.holds.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('marks is_snapshot_outdated without inflating missing_hold_count when snapshot is deactivated', async () => {
+    const pRes = await app.request('/api/walls/xwasi/problems', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${climberAToken}`,
+      },
+      body: JSON.stringify({
+        name: 'Jalur Snapshot Lama',
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(pRes.status).toBe(201);
+    const probId = ((await pRes.json()) as { problem: { id: number } }).problem.id;
+
+    // Upload a new snapshot on the same panel_label ('Papan 1') to deactivate v1
+    const png2 = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 20, g: 30, b: 40 } },
+    })
+      .png()
+      .toBuffer();
+    const form = new FormData();
+    form.append('image', new Blob([new Uint8Array(png2)], { type: 'image/png' }), 'papan1-v2.png');
+    form.append('panel_label', 'Papan 1');
+    const snapRes = await app.request('/api/walls/xwasi/snapshots', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: form,
+    });
+    expect(snapRes.status).toBe(201);
+
+    const listRes = await app.request('/api/walls/xwasi/problems');
+    const listBody = (await listRes.json()) as {
+      problems: Array<{ id: number; missing_hold_count: number; is_snapshot_outdated: boolean }>;
+    };
+    const found = listBody.problems.find((p) => p.id === probId);
+    expect(found?.is_snapshot_outdated).toBe(true);
+    expect(found?.missing_hold_count).toBe(0);
+
+    const detailRes = await app.request(`/api/problems/${probId}`);
+    const detail = (await detailRes.json()) as {
+      problem: { missing_hold_count: number; is_snapshot_outdated: boolean };
+    };
+    expect(detail.problem.is_snapshot_outdated).toBe(true);
+    expect(detail.problem.missing_hold_count).toBe(0);
   });
 });

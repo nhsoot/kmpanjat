@@ -113,9 +113,7 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
          ) AS outdated_snapshot_count,
          (SELECT COUNT(*) FROM problem_holds ph
           JOIN wall_holds wh ON wh.id = ph.hold_id
-          JOIN wall_snapshots ws_h ON ws_h.id = wh.snapshot_id
-          WHERE ph.problem_id = p.id
-            AND (wh.status = 'removed' OR ws_h.is_active = 0)
+          WHERE ph.problem_id = p.id AND wh.status = 'removed'
          ) AS missing_hold_count,
          (SELECT COUNT(DISTINCT user_id) FROM attempts WHERE problem_id = p.id AND outcome IN ('send', 'flash')) AS send_count,
          (SELECT COUNT(*) FROM attempts WHERE problem_id = p.id AND outcome = 'try') AS try_count
@@ -389,9 +387,7 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
            ) AS outdated_snapshot_count,
            (SELECT COUNT(*) FROM problem_holds ph
             JOIN wall_holds wh ON wh.id = ph.hold_id
-            JOIN wall_snapshots ws_h ON ws_h.id = wh.snapshot_id
-            WHERE ph.problem_id = p.id
-              AND (wh.status = 'removed' OR ws_h.is_active = 0)
+            WHERE ph.problem_id = p.id AND wh.status = 'removed'
            ) AS missing_hold_count,
            (SELECT COUNT(DISTINCT user_id) FROM attempts WHERE problem_id = p.id AND outcome IN ('send', 'flash')) AS send_count,
            (SELECT COUNT(*) FROM attempts WHERE problem_id = p.id AND outcome = 'try') AS try_count,
@@ -444,7 +440,145 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
       problems = problems.filter((p) => p.fa_user === null);
     }
 
-    return c.json({ problems }, 200);
+    const previewMap = new Map<
+      number,
+      {
+        image_url: string;
+        width: number;
+        height: number;
+        panel_label: string;
+        panel_count: number;
+        holds: Array<{
+          x: number;
+          y: number;
+          radius: number;
+          rx: number | null;
+          ry: number | null;
+          role: 'start' | 'hand' | 'foot' | 'top';
+        }>;
+      }
+    >();
+
+    if (problems.length > 0) {
+      const problemIds = problems.map((p) => p.id);
+      const placeholders = problemIds.map(() => '?').join(', ');
+      const holdPreviewRows = db
+        .prepare(
+          `SELECT
+             ph.problem_id,
+             ph.role,
+             wh.snapshot_id,
+             wh.x,
+             wh.y,
+             wh.radius,
+             wh.rx,
+             wh.ry,
+             ws.image_filename,
+             ws.width,
+             ws.height,
+             ws.panel_label,
+             ws.panel_order
+           FROM problem_holds ph
+           JOIN wall_holds wh ON wh.id = ph.hold_id
+           JOIN wall_snapshots ws ON ws.id = wh.snapshot_id
+           WHERE ph.problem_id IN (${placeholders})
+           ORDER BY ws.panel_order ASC, ws.id ASC, COALESCE(ph.step_order, 999999) ASC, ph.id ASC`
+        )
+        .all(...problemIds) as Array<{
+        problem_id: number;
+        role: 'start' | 'hand' | 'foot' | 'top';
+        snapshot_id: number;
+        x: number;
+        y: number;
+        radius: number;
+        rx: number | null;
+        ry: number | null;
+        image_filename: string;
+        width: number;
+        height: number;
+        panel_label: string;
+        panel_order: number;
+      }>;
+
+      const byProblem = new Map<number, typeof holdPreviewRows>();
+      for (const hr of holdPreviewRows) {
+        const list = byProblem.get(hr.problem_id);
+        if (list) {
+          list.push(hr);
+        } else {
+          byProblem.set(hr.problem_id, [hr]);
+        }
+      }
+
+      for (const row of rows) {
+        const hrs = byProblem.get(row.id) ?? [];
+        if (hrs.length === 0) {
+          previewMap.set(row.id, {
+            image_url: `/uploads/${row.snapshot_filename}`,
+            width: row.snapshot_width,
+            height: row.snapshot_height,
+            panel_label: row.snapshot_panel_label,
+            panel_count: 1,
+            holds: [],
+          });
+          continue;
+        }
+
+        const panelCounts = new Map<
+          number,
+          { count: number; order: number; meta: (typeof hrs)[number] }
+        >();
+        for (const h of hrs) {
+          const entry = panelCounts.get(h.snapshot_id);
+          if (entry) {
+            entry.count += 1;
+          } else {
+            panelCounts.set(h.snapshot_id, {
+              count: 1,
+              order: h.panel_order,
+              meta: h,
+            });
+          }
+        }
+
+        let primary = Array.from(panelCounts.values())[0]!;
+        for (const candidate of panelCounts.values()) {
+          if (
+            candidate.count > primary.count ||
+            (candidate.count === primary.count && candidate.meta.snapshot_id === row.snapshot_id)
+          ) {
+            primary = candidate;
+          }
+        }
+
+        const primaryHolds = hrs
+          .filter((h) => h.snapshot_id === primary.meta.snapshot_id)
+          .map((h) => ({
+            x: h.x,
+            y: h.y,
+            radius: h.radius,
+            rx: h.rx,
+            ry: h.ry,
+            role: h.role,
+          }));
+
+        previewMap.set(row.id, {
+          image_url: `/uploads/${primary.meta.image_filename}`,
+          width: primary.meta.width,
+          height: primary.meta.height,
+          panel_label: primary.meta.panel_label,
+          panel_count: panelCounts.size,
+          holds: primaryHolds,
+        });
+      }
+    }
+
+    const enrichedProblems = problems.map((p) => ({
+      ...p,
+      preview: previewMap.get(p.id),
+    }));
+
+    return c.json({ problems: enrichedProblems }, 200);
   });
 
   router.post('/:slug/problems', requireAuth(db), async (c) => {

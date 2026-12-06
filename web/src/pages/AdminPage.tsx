@@ -88,6 +88,10 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       ? stagedHolds[activeStagedIndex]!
       : null;
   const liveAddRadius = activeStagedDraft ? activeStagedDraft.radius : defaultRadius;
+  const normalizedUploadLabel = (panelLabel.trim() || 'Papan 1').toLowerCase();
+  const conflictingActiveSnapshot = activeSnapshots.find(
+    (s) => (s.panel_label || 'Papan 1').trim().toLowerCase() === normalizedUploadLabel
+  );
 
   function updateStaged(snapshotId: number | null, fn: (prev: StagedDraft[]) => StagedDraft[]) {
     if (snapshotId == null) return;
@@ -537,6 +541,13 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               onChange={(e) => setNote(e.target.value)}
               maxLength={200}
             />
+            {conflictingActiveSnapshot && (
+              <div className="warn-box" style={{ fontSize: '0.8rem' }}>
+                Panel <strong>{conflictingActiveSnapshot.panel_label}</strong> sudah punya foto aktif
+                (v{conflictingActiveSnapshot.version}). Mengunggah dengan nama ini akan menonaktifkan
+                foto lama tersebut — pilih nama lain (mis. <strong>Papan 2</strong>) jika ini foto papan berbeda.
+              </div>
+            )}
             <button type="submit" className="btn btn-primary" disabled={uploading || !selectedFile}>
               {uploading ? 'Mengunggah...' : `Unggah Foto ${panelLabel || 'Papan'}`}
             </button>
@@ -549,20 +560,29 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                 <div
                   key={snap.id}
                   className="row"
-                  style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}
+                  style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}
                 >
-                  <div className="row-wrap">
-                    <strong>{snap.panel_label || 'Papan 1'}</strong>
-                    <span className="badge">v{snap.version}</span>
-                    <span className="muted">Urutan #{snap.panel_order ?? 1}</span>
-                    {snap.is_active ? (
-                      <span className="badge" style={{ color: 'var(--primary)' }}>
-                        Aktif
-                      </span>
-                    ) : (
-                      <span className="badge">Nonaktif</span>
-                    )}
-                    {snap.note && <span className="muted">({snap.note})</span>}
+                  <div className="row min-w-0" style={{ gap: 10, flex: '1 1 200px' }}>
+                    <img
+                      src={snap.image_url}
+                      alt={snap.panel_label || `Snapshot v${snap.version}`}
+                      loading="lazy"
+                      decoding="async"
+                      className="admin-snap-thumb"
+                    />
+                    <div className="row-wrap min-w-0">
+                      <strong>{snap.panel_label || 'Papan 1'}</strong>
+                      <span className="badge">v{snap.version}</span>
+                      <span className="muted">Urutan #{snap.panel_order ?? 1}</span>
+                      {snap.is_active ? (
+                        <span className="badge" style={{ color: 'var(--primary)' }}>
+                          Aktif
+                        </span>
+                      ) : (
+                        <span className="badge">Nonaktif</span>
+                      )}
+                      {snap.note && <span className="muted wrap-text">({snap.note})</span>}
+                    </div>
                   </div>
                   <div className="row">
                     <button

@@ -321,6 +321,237 @@ button,
   color: var(--muted);
 }
 
+.route-card-row {
+  display: flex;
+  align-items: stretch;
+  gap: 11px;
+  min-width: 0;
+}
+
+.route-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.route-thumb {
+  position: relative;
+  width: 58px;
+  height: 76px;
+  flex-shrink: 0;
+  align-self: center;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--surface-input);
+  border: 1px solid var(--border-divider);
+}
+
+.route-foot-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.route-setter-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-thumb-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.55) contrast(1.08);
+  display: block;
+}
+
+.admin-snap-thumb {
+  width: 40px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border-divider);
+  background: var(--surface-input);
+  flex-shrink: 0;
+}
+
+.route-thumb-img-card {
+  filter: brightness(0.75) contrast(1.06);
+}
+
+.route-thumb-card {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  border: none;
+}
+
+.view-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-input);
+  border: 1px solid var(--border-divider);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.view-toggle-btn {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.view-toggle-btn.active {
+  background: var(--surface-press);
+  color: var(--primary);
+}
+
+.route-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.route-visual-card {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-decoration: none;
+  color: inherit;
+  display: block;
+  touch-action: manipulation;
+  transition: border-color 140ms ease, transform 100ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .route-visual-card:hover {
+    border-color: var(--border-divider);
+  }
+}
+
+.route-visual-card:active {
+  transform: scale(0.985);
+}
+
+.route-visual-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 7px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.route-visual-send {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(3, 5, 3, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text);
+  font-size: 0.66rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.route-visual-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 26px 8px 8px;
+  background: linear-gradient(
+    180deg,
+    rgba(3, 5, 3, 0) 0%,
+    rgba(3, 5, 3, 0.72) 44%,
+    rgba(3, 5, 3, 0.96) 100%
+  );
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.route-visual-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.route-visual-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.route-visual-fa {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.route-thumb-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.route-thumb-badge {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(3, 5, 3, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--text);
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
 .grade-pill {
   display: inline-flex;
   align-items: center;
