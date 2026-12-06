@@ -93,10 +93,18 @@ CREATE TABLE IF NOT EXISTS attempts (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+CREATE TABLE IF NOT EXISTS problem_watchlist (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  problem_id INTEGER NOT NULL REFERENCES problems(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (user_id, problem_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_grades_wall_rank ON grades(wall_id, rank_order);
 CREATE INDEX IF NOT EXISTS idx_snapshots_wall_active ON wall_snapshots(wall_id, is_active);
 CREATE INDEX IF NOT EXISTS idx_holds_snapshot_status ON wall_holds(snapshot_id, status);
 CREATE INDEX IF NOT EXISTS idx_problems_wall_status ON problems(wall_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_attempts_problem_user ON attempts(problem_id, user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_attempts_created ON attempts(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_watchlist_user ON problem_watchlist(user_id, created_at DESC);
 `;

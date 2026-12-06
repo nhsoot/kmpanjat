@@ -245,6 +245,15 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
 
   const faUser = getFaUser(db, problemId, row.setter_id);
 
+  const inWatchlist =
+    currentUserId !== null
+      ? Boolean(
+          db
+            .prepare('SELECT 1 FROM problem_watchlist WHERE user_id = ? AND problem_id = ?')
+            .get(currentUserId, problemId)
+        )
+      : false;
+
   let myAttempts: { count: number; has_sent: boolean; has_flashed: boolean; outcomes: string[] } | null =
     null;
   if (currentUserId !== null) {
@@ -297,6 +306,7 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
     try_count: row.try_count,
     fa_user: faUser,
     my_attempts: myAttempts,
+    in_watchlist: inWatchlist,
   };
 }
 
@@ -318,6 +328,9 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
     const qParam = c.req.query('q')?.trim() ?? '';
     const sortParam = c.req.query('sort') ?? 'newest';
     const statusParam = c.req.query('status') ?? 'active';
+    const watchlistParam = c.req.query('watchlist');
+    const unsentParam = c.req.query('unsent');
+    const currentUser = c.get('user');
 
     const where: string[] = ['p.wall_id = ?'];
     const params: Array<string | number> = [wall.id];
@@ -433,12 +446,57 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
         send_count: row.send_count,
         try_count: row.try_count,
         fa_user: faUser,
+        in_watchlist: false,
+        my_status: null as 'flashed' | 'sent' | 'tried' | null,
       };
     });
 
     if (unclaimedFaParam === '1' || unclaimedFaParam === 'true') {
       problems = problems.filter((p) => p.fa_user === null);
     }
+
+    const watchlistIds = new Set<number>();
+    const myStatusMap = new Map<number, 'flashed' | 'sent' | 'tried'>();
+    if (currentUser && problems.length > 0) {
+      const wlRows = db
+        .prepare('SELECT problem_id FROM problem_watchlist WHERE user_id = ?')
+        .all(currentUser.id) as Array<{ problem_id: number }>;
+      for (const r of wlRows) watchlistIds.add(r.problem_id);
+
+      const attRows = db
+        .prepare(
+          `SELECT problem_id,
+                  MAX(CASE WHEN outcome = 'flash' THEN 1 ELSE 0 END) AS has_flash,
+                  MAX(CASE WHEN outcome = 'send' THEN 1 ELSE 0 END) AS has_send
+           FROM attempts
+           WHERE user_id = ?
+           GROUP BY problem_id`
+        )
+        .all(currentUser.id) as Array<{
+        problem_id: number;
+        has_flash: number;
+        has_send: number;
+      }>;
+      for (const r of attRows) {
+        if (r.has_flash) myStatusMap.set(r.problem_id, 'flashed');
+        else if (r.has_send) myStatusMap.set(r.problem_id, 'sent');
+        else myStatusMap.set(r.problem_id, 'tried');
+      }
+    }
+
+    const shouldFilterWatchlist = watchlistParam === '1' || watchlistParam === 'true';
+    const shouldFilterUnsent = unsentParam === '1' || unsentParam === 'true';
+
+    problems = problems
+      .map((p) => ({
+        ...p,
+        in_watchlist: watchlistIds.has(p.id),
+        my_status: myStatusMap.get(p.id) ?? null,
+      }))
+      .filter((p) => (shouldFilterWatchlist ? p.in_watchlist : true))
+      .filter((p) => (shouldFilterUnsent ? p.my_status !== 'sent' && p.my_status !== 'flashed' : true));
+
+    const keptIds = new Set(problems.map((p) => p.id));
 
     const previewMap = new Map<
       number,
@@ -511,6 +569,7 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
       }
 
       for (const row of rows) {
+        if (!keptIds.has(row.id)) continue;
         const hrs = byProblem.get(row.id) ?? [];
         if (hrs.length === 0) {
           previewMap.set(row.id, {
@@ -772,6 +831,37 @@ export function createProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
       return c.json({ error: 'Jalur tidak ditemukan' }, 404);
     }
     return c.json({ problem }, 200);
+  });
+
+  router.post('/:id/watchlist', requireAuth(db), (c) => {
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: 'ID jalur tidak valid' }, 400);
+    }
+    const exists = db.prepare('SELECT id FROM problems WHERE id = ?').get(id);
+    if (!exists) {
+      return c.json({ error: 'Jalur tidak ditemukan' }, 404);
+    }
+    const user = c.get('user')!;
+    db.prepare('INSERT OR IGNORE INTO problem_watchlist (user_id, problem_id) VALUES (?, ?)').run(
+      user.id,
+      id
+    );
+    return c.json({ in_watchlist: true }, 200);
+  });
+
+  router.delete('/:id/watchlist', requireAuth(db), (c) => {
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: 'ID jalur tidak valid' }, 400);
+    }
+    const exists = db.prepare('SELECT id FROM problems WHERE id = ?').get(id);
+    if (!exists) {
+      return c.json({ error: 'Jalur tidak ditemukan' }, 404);
+    }
+    const user = c.get('user')!;
+    db.prepare('DELETE FROM problem_watchlist WHERE user_id = ? AND problem_id = ?').run(user.id, id);
+    return c.json({ in_watchlist: false }, 200);
   });
 
   router.patch('/:id', requireAuth(db), async (c) => {

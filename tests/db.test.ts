@@ -3,7 +3,7 @@ import { openDatabase } from '../src/db/connection.js';
 import { seedDefaults } from '../src/db/seed.js';
 
 describe('database schema and seed', () => {
-  it('creates all 9 tables on openDatabase(":memory:")', () => {
+  it('creates all 10 tables on openDatabase(":memory:")', () => {
     const db = openDatabase(':memory:');
     const rows = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
@@ -13,6 +13,7 @@ describe('database schema and seed', () => {
       'attempts',
       'grades',
       'problem_holds',
+      'problem_watchlist',
       'problems',
       'sessions',
       'users',
