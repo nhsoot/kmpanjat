@@ -13,6 +13,8 @@ interface ProblemViewPageProps {
   onOpenAuth: () => void;
 }
 
+const numFmt = new Intl.NumberFormat('id-ID');
+
 export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   const { id } = useParams();
   const problemId = Number(id);
@@ -212,7 +214,9 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
             {problem.mode === 'addon' ? 'Add-On Berurut' : 'Normal'}
           </span>
           {problem.fa_user ? (
-            <span className="tag-pill tag-fa-done">FA: {problem.fa_user.nickname}</span>
+            <span className="tag-pill tag-fa-done" title={`FA: ${problem.fa_user.nickname}`}>
+              FA: {problem.fa_user.nickname}
+            </span>
           ) : (
             <span className="tag-pill tag-fa-open">FA Terbuka</span>
           )}
@@ -221,9 +225,10 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
       </div>
 
       <div className="stack" style={{ gap: 2, paddingInline: 2 }}>
-        <strong style={{ fontSize: '1.15rem', letterSpacing: '-0.01em' }}>{problem.name}</strong>
-        <span className="muted" style={{ fontSize: '0.8rem' }}>
-          Setter: {problem.setter.nickname} • {problem.send_count} send • {problem.try_count} try
+        <strong className="problem-title">{problem.name}</strong>
+        <span className="muted wrap-text tabular-nums" style={{ fontSize: '0.8rem' }}>
+          Setter: {problem.setter.nickname} • {numFmt.format(problem.send_count)} send •{' '}
+          {numFmt.format(problem.try_count)} try
         </span>
       </div>
 
@@ -300,9 +305,13 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
 
       {(problem.description || problem.parent_problem) && (
         <div className="card stack" style={{ gap: 6 }}>
-          {problem.description && <p style={{ margin: 0 }}>{problem.description}</p>}
+          {problem.description && (
+            <p className="wrap-text" style={{ margin: 0 }}>
+              {problem.description}
+            </p>
+          )}
           {problem.parent_problem && (
-            <div className="muted">
+            <div className="muted wrap-text">
               Remix dari:{' '}
               <Link
                 to={`/w/xwasi/p/${problem.parent_problem.id}`}

@@ -12,6 +12,8 @@ const SUB_TABS: Array<{ id: BoardSubTab; label: string }> = [
   { id: 'setter', label: 'Top Setter' },
 ];
 
+const numFmt = new Intl.NumberFormat('id-ID');
+
 export function LeaderboardPage() {
   const [tab, setTab] = useState<'board' | 'feed'>('board');
   const [period, setPeriod] = useState<'month' | 'all'>('month');
@@ -71,7 +73,9 @@ export function LeaderboardPage() {
           <div className="stat-grid">
             <div className="stat-tile">
               <div className="stat-label">Pemanjat Aktif</div>
-              <div className="stat-val">{loading && !board ? '…' : (board?.score.length ?? 0)}</div>
+              <div className="stat-val">
+                {loading && !board ? '…' : numFmt.format(board?.score.length ?? 0)}
+              </div>
             </div>
             <div className="stat-tile">
               <div className="stat-label">Skor Tertinggi</div>
@@ -79,7 +83,7 @@ export function LeaderboardPage() {
                 {loading && !board
                   ? '…'
                   : board?.score[0]
-                    ? `${board.score[0].score} pts`
+                    ? `${numFmt.format(board.score[0].score)} pts`
                     : '0 pts'}
               </div>
             </div>
@@ -128,12 +132,12 @@ export function LeaderboardPage() {
                     className="card row"
                     style={{ justifyContent: 'space-between' }}
                   >
-                    <div className="row" style={{ gap: 10 }}>
+                    <div className="row min-w-0" style={{ gap: 10, flex: 1 }}>
                       <span className={`rank-num ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
-                      <div className="stack" style={{ gap: 2 }}>
-                        <strong>{row.nickname}</strong>
-                        <span className="muted" style={{ fontSize: '0.78rem' }}>
-                          {row.sends} send • {row.flashes} flash
+                      <div className="stack min-w-0" style={{ gap: 2 }}>
+                        <strong className="wrap-text">{row.nickname}</strong>
+                        <span className="muted tabular-nums" style={{ fontSize: '0.78rem' }}>
+                          {numFmt.format(row.sends)} send • {numFmt.format(row.flashes)} flash
                         </span>
                       </div>
                     </div>
@@ -141,7 +145,7 @@ export function LeaderboardPage() {
                       className="badge"
                       style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
                     >
-                      {row.score} pts
+                      {numFmt.format(row.score)} pts
                     </div>
                   </div>
                 ))}
@@ -153,11 +157,13 @@ export function LeaderboardPage() {
                     className="card row"
                     style={{ justifyContent: 'space-between' }}
                   >
-                    <div className="row" style={{ gap: 10 }}>
+                    <div className="row min-w-0" style={{ gap: 10, flex: 1 }}>
                       <span className={`rank-num ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
-                      <strong>{row.nickname}</strong>
+                      <strong className="wrap-text">{row.nickname}</strong>
                     </div>
-                    <div className="tag-pill tag-fa-done">{row.fa_count} FA</div>
+                    <div className="tag-pill tag-fa-done tabular-nums">
+                      {numFmt.format(row.fa_count)} FA
+                    </div>
                   </div>
                 ))}
 
@@ -168,15 +174,15 @@ export function LeaderboardPage() {
                     className="card row"
                     style={{ justifyContent: 'space-between' }}
                   >
-                    <div className="row" style={{ gap: 10 }}>
+                    <div className="row min-w-0" style={{ gap: 10, flex: 1 }}>
                       <span className={`rank-num ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
-                      <strong>{row.nickname}</strong>
+                      <strong className="wrap-text">{row.nickname}</strong>
                     </div>
                     <div
                       className="badge"
                       style={{ borderColor: 'var(--send-blue)', color: 'var(--send-blue)' }}
                     >
-                      {row.sends} send
+                      {numFmt.format(row.sends)} send
                     </div>
                   </div>
                 ))}
@@ -188,12 +194,12 @@ export function LeaderboardPage() {
                     className="card row"
                     style={{ justifyContent: 'space-between' }}
                   >
-                    <div className="row" style={{ gap: 10 }}>
+                    <div className="row min-w-0" style={{ gap: 10, flex: 1 }}>
                       <span className={`rank-num ${idx < 3 ? 'top' : ''}`}>{idx + 1}</span>
-                      <div className="stack" style={{ gap: 2 }}>
-                        <strong>{row.nickname}</strong>
-                        <span className="muted" style={{ fontSize: '0.78rem' }}>
-                          {row.problems_set} jalur dicoba
+                      <div className="stack min-w-0" style={{ gap: 2 }}>
+                        <strong className="wrap-text">{row.nickname}</strong>
+                        <span className="muted tabular-nums" style={{ fontSize: '0.78rem' }}>
+                          {numFmt.format(row.problems_set)} jalur dicoba
                         </span>
                       </div>
                     </div>
@@ -201,7 +207,7 @@ export function LeaderboardPage() {
                       className="badge"
                       style={{ borderColor: 'var(--warning)', color: '#fef08a' }}
                     >
-                      {row.unique_climbers} pemanjat
+                      {numFmt.format(row.unique_climbers)} pemanjat
                     </div>
                   </div>
                 ))}
@@ -224,8 +230,8 @@ export function LeaderboardPage() {
             return (
               <Link key={item.id} to={`/w/xwasi/p/${item.problem_id}`} className="route-card">
                 <div className="route-card-head">
-                  <strong>{item.nickname}</strong>
-                  <div className="row" style={{ gap: 5 }}>
+                  <strong className="wrap-text">{item.nickname}</strong>
+                  <div className="row" style={{ gap: 5, flexShrink: 0 }}>
                     {item.is_fa && <span className="tag-pill tag-fa-done">FA</span>}
                     <span className="tag-pill tag-mode" style={outcomeStyle}>
                       {item.outcome.toUpperCase()}
@@ -233,14 +239,16 @@ export function LeaderboardPage() {
                   </div>
                 </div>
                 <div className="route-card-foot">
-                  <span style={{ color: 'var(--text)', fontWeight: 600 }}>{item.problem_name}</span>
-                  <span className="grade-pill" style={{ color: item.grade_color }}>
+                  <span className="wrap-text" style={{ color: 'var(--text)', fontWeight: 600, flex: 1 }}>
+                    {item.problem_name}
+                  </span>
+                  <span className="grade-pill" style={{ color: item.grade_color, flexShrink: 0 }}>
                     <span className="grade-dot" style={{ background: item.grade_color }} />
                     {item.grade_label}
                   </span>
                 </div>
                 {item.note && (
-                  <span className="muted" style={{ fontSize: '0.78rem' }}>
+                  <span className="muted wrap-text" style={{ fontSize: '0.78rem' }}>
                     “{item.note}”
                   </span>
                 )}

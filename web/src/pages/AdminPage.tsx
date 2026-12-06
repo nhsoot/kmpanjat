@@ -32,6 +32,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const [savingStaged, setSavingStaged] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [resettingHolds, setResettingHolds] = useState(false);
+  const [confirmResetHolds, setConfirmResetHolds] = useState(false);
   const [toolMode, setToolMode] = useState<'add' | 'edit'>('add');
   const [defaultRadius, setDefaultRadius] = useState(0.028);
   const [selectedHoldId, setSelectedHoldId] = useState<number | null>(null);
@@ -292,12 +293,6 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
 
   async function handleResetSnapshotHolds() {
     if (!currentSnapshot || resettingHolds) return;
-    if (
-      typeof window !== 'undefined' &&
-      !window.confirm(`Hapus semua ${snapshotHolds.length} hold di snapshot ini?`)
-    ) {
-      return;
-    }
     setErrorMsg(null);
     setStatusMsg(null);
     setResettingHolds(true);
@@ -305,6 +300,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       const res = await api.deleteSnapshotHolds(currentSnapshot.id);
       setSnapshotHolds([]);
       setSelectedHoldId(null);
+      setConfirmResetHolds(false);
       await onWallUpdated();
       setStatusMsg(`${res.deleted} hold dihapus. Sekarang bisa jalankan Auto-Deteksi Hold ulang.`);
     } catch (err) {
@@ -398,7 +394,10 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
           role="tab"
           aria-selected={adminTab === 'holds'}
           className={`admin-tab-btn ${adminTab === 'holds' ? 'active' : ''}`}
-          onClick={() => setAdminTab('holds')}
+          onClick={() => {
+            setAdminTab('holds');
+            setConfirmResetHolds(false);
+          }}
         >
           Hold
         </button>
@@ -466,6 +465,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                 placeholder="Nama Papan (mis. Papan 1, Corner)"
                 value={panelLabel}
                 onChange={(e) => setPanelLabel(e.target.value)}
+                maxLength={40}
                 required
               />
               <input
@@ -492,6 +492,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               placeholder="Catatan snapshot (opsional, mis. Reset Des 2026)"
               value={note}
               onChange={(e) => setNote(e.target.value)}
+              maxLength={200}
             />
             <button type="submit" className="btn btn-primary" disabled={uploading || !selectedFile}>
               {uploading ? 'Mengunggah...' : `Unggah Foto ${panelLabel || 'Papan'}`}
@@ -556,6 +557,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                   onChange={(e) =>
                     setEditingSnap({ ...editingSnap, panel_label: e.target.value })
                   }
+                  maxLength={40}
                   required
                 />
                 <input
@@ -575,6 +577,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                 placeholder="Catatan snapshot"
                 value={editingSnap.note}
                 onChange={(e) => setEditingSnap({ ...editingSnap, note: e.target.value })}
+                maxLength={200}
               />
               <div className="row">
                 <button type="submit" className="btn btn-primary btn-sm">
@@ -616,6 +619,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                     setSelectedSnapshotId(snap.id);
                     setSnapshotHolds([]);
                     setSelectedHoldId(null);
+                    setConfirmResetHolds(false);
                   }}
                 >
                   {snap.panel_label} (v{snap.version})
@@ -653,17 +657,41 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               >
                 {detecting ? 'Mendeteksi (~15 dtk)...' : 'Auto-Deteksi Hold'}
               </button>
-              {snapshotHolds.length > 0 && (
+              {snapshotHolds.length > 0 && !confirmResetHolds && (
                 <button
                   type="button"
                   className="btn btn-danger btn-sm"
-                  onClick={() => void handleResetSnapshotHolds()}
+                  onClick={() => setConfirmResetHolds(true)}
                   disabled={detecting || savingStaged || resettingHolds}
                 >
-                  {resettingHolds ? 'Mereset...' : 'Reset Hold'}
+                  Reset Hold
                 </button>
               )}
             </div>
+
+            {confirmResetHolds && snapshotHolds.length > 0 && (
+              <div className="warn-box row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <span>Hapus semua {snapshotHolds.length} hold di snapshot ini?</span>
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={() => void handleResetSnapshotHolds()}
+                    disabled={resettingHolds}
+                  >
+                    {resettingHolds ? 'Menghapus...' : 'Ya, Hapus Semua'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setConfirmResetHolds(false)}
+                    disabled={resettingHolds}
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
 
             <label className="stack" style={{ gap: 4 }}>
               <span className="muted">Radius Hold: {defaultRadius.toFixed(3)}</span>
@@ -853,6 +881,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               className="input"
               value={editingGrade.label}
               onChange={(e) => setEditingGrade({ ...editingGrade, label: e.target.value })}
+              maxLength={32}
               required
             />
             <div className="row">
@@ -894,6 +923,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               placeholder="Label (mis. Gila Banget)"
               value={newGradeLabel}
               onChange={(e) => setNewGradeLabel(e.target.value)}
+              maxLength={32}
               required
             />
             <input

@@ -84,7 +84,11 @@ export function ProblemCreatePage({
       .getProblem(rid)
       .then((res) => {
         const orig = res.problem;
-        setName(`${orig.name} (Remix)`);
+        const suffix = ' (Remix)';
+        const remixName = orig.name.endsWith(suffix)
+          ? orig.name.slice(0, 80)
+          : `${orig.name.slice(0, 80 - suffix.length)}${suffix}`;
+        setName(remixName);
         setDescription(orig.description);
         setMode(orig.mode);
         setGradeId(orig.grade.id);
@@ -215,7 +219,7 @@ export function ProblemCreatePage({
   return (
     <form onSubmit={handleSubmit} className="stack">
       {!user && (
-        <div className="warn-box row" style={{ justifyContent: 'space-between' }}>
+        <div className="warn-box row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <span>Masuk dulu agar bisa menyimpan jalur.</span>
           <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
             Masuk

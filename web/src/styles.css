@@ -36,6 +36,7 @@
 
 html {
   scroll-padding-bottom: 84px;
+  -webkit-text-size-adjust: 100%;
 }
 
 html,
@@ -57,6 +58,44 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+
+button,
+a,
+[role='button'],
+.chip,
+.nav-item,
+.route-card {
+  touch-action: manipulation;
+}
+
+button,
+[role='button'],
+.chip,
+.nav-item,
+.wall-zoom-icon-btn {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.min-w-0 {
+  min-width: 0;
+}
+
+.wrap-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .app-shell {
@@ -82,7 +121,7 @@ textarea {
   top: 0;
   z-index: 30;
   height: 58px;
-  padding: 0 14px;
+  padding: 0 max(14px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px));
   background: rgba(3, 7, 4, 0.94);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border-frame);
@@ -182,7 +221,8 @@ textarea {
   border-top: 1px solid var(--border-frame);
   display: flex;
   z-index: 35;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
 }
 
 .nav-item {
@@ -199,7 +239,11 @@ textarea {
   font-weight: 600;
   font-size: 0.68rem;
   border-top: 2px solid transparent;
-  transition: color 140ms ease;
+  transition: color 140ms ease, background 120ms ease;
+}
+
+.nav-item:active {
+  background: rgba(34, 197, 94, 0.08);
 }
 
 .nav-item.active {
@@ -228,9 +272,15 @@ textarea {
   transition: background 140ms ease, border-color 140ms ease;
 }
 
-.route-card:hover {
+@media (hover: hover) and (pointer: fine) {
+  .route-card:hover {
+    background: var(--surface-2);
+    border-color: var(--border-divider);
+  }
+}
+
+.route-card:active {
   background: var(--surface-2);
-  border-color: var(--border-divider);
 }
 
 .route-card-head {
@@ -238,13 +288,27 @@ textarea {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
 .route-card-title {
+  flex: 1;
+  min-width: 0;
   font-size: 0.96rem;
   font-weight: 700;
   color: var(--text);
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.problem-title {
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
 .route-card-foot {
@@ -282,6 +346,7 @@ textarea {
   font-size: 0.7rem;
   font-weight: 700;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tag-mode {
@@ -290,6 +355,11 @@ textarea {
 }
 
 .tag-fa-done {
+  display: inline-block;
+  line-height: 20px;
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: rgba(34, 197, 94, 0.14);
   color: #86efac;
   border: 1px solid rgba(34, 197, 94, 0.35);
@@ -340,8 +410,10 @@ textarea {
   font-weight: 700;
 }
 
-.btn-primary:hover:not(:disabled) {
-  background: var(--primary-hover);
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled) {
+    background: var(--primary-hover);
+  }
 }
 
 .btn-send {
@@ -409,8 +481,8 @@ textarea {
 
 .search-input {
   padding-left: 34px;
-  min-height: 40px;
-  font-size: 0.88rem;
+  min-height: 42px;
+  font-size: 16px;
 }
 
 .filter-strip {
@@ -428,10 +500,10 @@ textarea {
 
 .filter-select {
   width: auto;
-  min-height: 34px;
-  height: 34px;
-  padding: 0 26px 0 10px;
-  font-size: 0.78rem;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 28px 0 10px;
+  font-size: 16px;
   font-weight: 600;
   background-color: var(--surface-input);
   border: 1px solid var(--border-divider);
@@ -472,6 +544,9 @@ textarea {
   font-weight: 700;
   border: 1px solid var(--border-divider);
   background: var(--surface-2);
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .muted {
@@ -588,23 +663,31 @@ textarea {
 }
 
 .wall-zoom-icon-btn {
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
   border: none;
   border-radius: 6px;
   background: transparent;
   color: var(--text);
-  font-size: 0.82rem;
+  font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background 120ms ease, transform 100ms ease;
 }
 
-.wall-zoom-icon-btn:hover:not(:disabled) {
-  background: var(--surface-2);
+@media (hover: hover) and (pointer: fine) {
+  .wall-zoom-icon-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}
+
+.wall-zoom-icon-btn:active:not(:disabled) {
+  background: var(--surface-press);
+  transform: scale(0.95);
 }
 
 .wall-zoom-icon-btn:disabled {
@@ -636,7 +719,7 @@ textarea {
 }
 
 .chip {
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 11px;
   border-radius: 999px;
   border: 1px solid var(--border-divider);
@@ -649,6 +732,12 @@ textarea {
   align-items: center;
   gap: 5px;
   white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 120ms ease, transform 100ms ease;
+}
+
+.chip:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .chip.active {
@@ -719,6 +808,7 @@ textarea {
   font-size: 1.2rem;
   font-weight: 800;
   color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
 .rank-num {
@@ -734,6 +824,7 @@ textarea {
   font-weight: 700;
   color: var(--muted);
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .rank-num.top {

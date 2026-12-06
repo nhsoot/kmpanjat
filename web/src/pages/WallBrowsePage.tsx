@@ -7,6 +7,8 @@ interface WallBrowsePageProps {
   wallData: WallDetailResponse | null;
 }
 
+const numFmt = new Intl.NumberFormat('id-ID');
+
 export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
   const [problems, setProblems] = useState<ProblemSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -128,8 +130,8 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
 
       <div className="row" style={{ justifyContent: 'space-between', paddingInline: 2 }}>
         <strong style={{ fontSize: '0.98rem' }}>Jalur</strong>
-        <span className="muted" style={{ fontSize: '0.78rem' }}>
-          {loading ? '...' : `${problems.length} jalur`}
+        <span className="muted tabular-nums" style={{ fontSize: '0.78rem' }}>
+          {loading ? '...' : `${numFmt.format(problems.length)} jalur`}
         </span>
       </div>
 
@@ -149,11 +151,15 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
           {problems.map((p) => (
             <Link key={p.id} to={`/w/xwasi/p/${p.id}`} className="route-card">
               <div className="route-card-head">
-                <span className="route-card-title">{p.name}</span>
+                <span className="route-card-title" title={p.name}>
+                  {p.name}
+                </span>
                 <div className="row" style={{ gap: 5, flexShrink: 0 }}>
                   {p.mode === 'addon' && <span className="tag-pill tag-mode">Add-On</span>}
                   {p.fa_user ? (
-                    <span className="tag-pill tag-fa-done">FA: {p.fa_user.nickname}</span>
+                    <span className="tag-pill tag-fa-done" title={`FA: ${p.fa_user.nickname}`}>
+                      FA: {p.fa_user.nickname}
+                    </span>
                   ) : (
                     <span className="tag-pill tag-fa-open">FA Terbuka</span>
                   )}
@@ -161,18 +167,22 @@ export function WallBrowsePage({ wallData }: WallBrowsePageProps) {
               </div>
 
               <div className="route-card-foot">
-                <div className="row" style={{ gap: 8 }}>
-                  <span className="grade-pill" style={{ color: p.grade.color }}>
+                <div className="row min-w-0" style={{ gap: 8, flex: 1 }}>
+                  <span className="grade-pill" style={{ color: p.grade.color, flexShrink: 0 }}>
                     <span className="grade-dot" style={{ background: p.grade.color }} />
                     {p.grade.label}
                   </span>
-                  <span>• {p.setter.nickname}</span>
+                  <span className="wrap-text">• {p.setter.nickname}</span>
                 </div>
-                <div className="row" style={{ gap: 6 }}>
+                <div className="row tabular-nums" style={{ gap: 6, flexShrink: 0 }}>
                   {p.missing_hold_count > 0 && (
-                    <span className="tag-pill tag-warn">⚠ {p.missing_hold_count} hold</span>
+                    <span className="tag-pill tag-warn">
+                      ⚠ {numFmt.format(p.missing_hold_count)} hold
+                    </span>
                   )}
-                  <span style={{ fontWeight: 600, color: 'var(--text)' }}>{p.send_count} Send</span>
+                  <span style={{ fontWeight: 600, color: 'var(--text)' }}>
+                    {numFmt.format(p.send_count)} Send
+                  </span>
                 </div>
               </div>
             </Link>
