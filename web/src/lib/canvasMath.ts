@@ -32,6 +32,9 @@ export function clientToNormalized(
   };
 }
 
+export const MIN_SCALE = 1;
+export const MAX_SCALE = 5;
+
 export function clampTransform(
   scale: number,
   tx: number,
@@ -39,7 +42,7 @@ export function clampTransform(
   boxW: number,
   boxH: number
 ): CanvasTransform {
-  const s = clamp(scale, 1, 5);
+  const s = clamp(scale, MIN_SCALE, MAX_SCALE);
   const safeW = Math.max(0, boxW);
   const safeH = Math.max(0, boxH);
   const minTx = -safeW * (s - 1);
@@ -49,6 +52,25 @@ export function clampTransform(
     tx: clamp(tx, minTx, 0),
     ty: clamp(ty, minTy, 0),
   };
+}
+
+export function zoomAroundPoint(
+  prev: CanvasTransform,
+  factor: number,
+  focalX: number,
+  focalY: number,
+  boxW: number,
+  boxH: number,
+  prevFocalX = focalX,
+  prevFocalY = focalY
+): CanvasTransform {
+  const nextScale = clamp(prev.scale * factor, MIN_SCALE, MAX_SCALE);
+  const safePrevScale = prev.scale > 0 ? prev.scale : 1;
+  const ux = (prevFocalX - prev.tx) / safePrevScale;
+  const uy = (prevFocalY - prev.ty) / safePrevScale;
+  const nextTx = focalX - ux * nextScale;
+  const nextTy = focalY - uy * nextScale;
+  return clampTransform(nextScale, nextTx, nextTy, boxW, boxH);
 }
 
 const ROLE_CYCLE: HoldRole[] = ['hand', 'start', 'foot', 'top'];

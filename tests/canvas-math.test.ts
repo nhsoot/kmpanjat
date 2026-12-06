@@ -4,6 +4,7 @@ import {
   clampTransform,
   nextHoldRole,
   shouldLockTouchPan,
+  zoomAroundPoint,
 } from '../web/src/lib/canvasMath.ts';
 
 describe('canvasMath', () => {
@@ -41,5 +42,19 @@ describe('canvasMath', () => {
     expect(shouldLockTouchPan(1)).toBe(false);
     expect(shouldLockTouchPan(1.01)).toBe(false);
     expect(shouldLockTouchPan(1.25)).toBe(true);
+  });
+
+  it('zoomAroundPoint does not drift translation when zoom is already clamped at 5x or 1x', () => {
+    const maxed = { scale: 5, tx: -400, ty: -600 };
+    expect(zoomAroundPoint(maxed, 1.35, 180, 220, 400, 600)).toEqual(maxed);
+
+    const minned = { scale: 1, tx: 0, ty: 0 };
+    expect(zoomAroundPoint(minned, 0.7, 180, 220, 400, 600)).toEqual(minned);
+
+    expect(zoomAroundPoint({ scale: 2, tx: -100, ty: -100 }, 1.5, 200, 200, 400, 600)).toEqual({
+      scale: 3,
+      tx: -250,
+      ty: -250,
+    });
   });
 });

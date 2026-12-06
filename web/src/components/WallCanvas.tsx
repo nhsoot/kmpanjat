@@ -11,6 +11,7 @@ import {
   clampTransform,
   clientToNormalized,
   shouldLockTouchPan,
+  zoomAroundPoint,
   type CanvasTransform,
 } from '../lib/canvasMath.ts';
 import type { HoldRole } from '../types.ts';
@@ -95,12 +96,14 @@ export function WallCanvas({
     maxMovePx: number;
     wasMultiTouch: boolean;
     lastPinchDist: number | null;
+    lastPinchMid: { x: number; y: number } | null;
   }>({
     startSingle: null,
     lastSingle: null,
     maxMovePx: 0,
     wasMultiTouch: false,
     lastPinchDist: null,
+    lastPinchMid: null,
   });
   const suppressNextClickRef = useRef(false);
 
@@ -114,14 +117,7 @@ export function WallCanvas({
     const box = wrap.getBoundingClientRect();
     const cx = box.width / 2;
     const cy = box.height / 2;
-    setTransform((prev) => {
-      const nextScale = prev.scale * factor;
-      const ux = (cx - prev.tx) / prev.scale;
-      const uy = (cy - prev.ty) / prev.scale;
-      const nextTx = cx - ux * nextScale;
-      const nextTy = cy - uy * nextScale;
-      return clampTransform(nextScale, nextTx, nextTy, box.width, box.height);
-    });
+    setTransform((prev) => zoomAroundPoint(prev, factor, cx, cy, box.width, box.height));
   }
 
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
@@ -135,12 +131,20 @@ export function WallCanvas({
         maxMovePx: 0,
         wasMultiTouch: false,
         lastPinchDist: null,
+        lastPinchMid: null,
       };
       suppressNextClickRef.current = false;
     } else if (pointersRef.current.size === 2) {
       const pts = Array.from(pointersRef.current.values());
+      const box = wrapRef.current?.getBoundingClientRect();
       gestureRef.current.wasMultiTouch = true;
       gestureRef.current.lastPinchDist = distance(pts[0]!, pts[1]!);
+      gestureRef.current.lastPinchMid = box
+        ? {
+            x: (pts[0]!.x + pts[1]!.x) / 2 - box.left,
+            y: (pts[0]!.y + pts[1]!.y) / 2 - box.top,
+          }
+        : null;
       suppressNextClickRef.current = true;
     }
   }
@@ -156,21 +160,18 @@ export function WallCanvas({
     if (pointersRef.current.size === 2) {
       const pts = Array.from(pointersRef.current.values());
       const dist = distance(pts[0]!, pts[1]!);
+      const midX = (pts[0]!.x + pts[1]!.x) / 2 - box.left;
+      const midY = (pts[0]!.y + pts[1]!.y) / 2 - box.top;
       const prevDist = gestureRef.current.lastPinchDist;
+      const prevMid = gestureRef.current.lastPinchMid ?? { x: midX, y: midY };
       if (prevDist && prevDist > 0 && dist > 0) {
-        const midX = (pts[0]!.x + pts[1]!.x) / 2 - box.left;
-        const midY = (pts[0]!.y + pts[1]!.y) / 2 - box.top;
         const factor = dist / prevDist;
-        setTransform((prev) => {
-          const nextScale = prev.scale * factor;
-          const ux = (midX - prev.tx) / prev.scale;
-          const uy = (midY - prev.ty) / prev.scale;
-          const nextTx = midX - ux * nextScale;
-          const nextTy = midY - uy * nextScale;
-          return clampTransform(nextScale, nextTx, nextTy, box.width, box.height);
-        });
+        setTransform((prev) =>
+          zoomAroundPoint(prev, factor, midX, midY, box.width, box.height, prevMid.x, prevMid.y)
+        );
       }
       gestureRef.current.lastPinchDist = dist;
+      gestureRef.current.lastPinchMid = { x: midX, y: midY };
       suppressNextClickRef.current = true;
       return;
     }
@@ -200,6 +201,7 @@ export function WallCanvas({
     pointersRef.current.delete(pointerId);
     if (pointersRef.current.size < 2) {
       gestureRef.current.lastPinchDist = null;
+      gestureRef.current.lastPinchMid = null;
     }
     if (pointersRef.current.size === 1) {
       const remaining = Array.from(pointersRef.current.values())[0]!;
@@ -217,6 +219,7 @@ export function WallCanvas({
     const onWindowBlur = () => {
       pointersRef.current.clear();
       gestureRef.current.lastPinchDist = null;
+      gestureRef.current.lastPinchMid = null;
       gestureRef.current.startSingle = null;
       gestureRef.current.lastSingle = null;
     };
@@ -242,14 +245,7 @@ export function WallCanvas({
     const cx = e.clientX - box.left;
     const cy = e.clientY - box.top;
     const factor = e.deltaY < 0 ? 1.15 : 0.87;
-    setTransform((prev) => {
-      const nextScale = prev.scale * factor;
-      const ux = (cx - prev.tx) / prev.scale;
-      const uy = (cy - prev.ty) / prev.scale;
-      const nextTx = cx - ux * nextScale;
-      const nextTy = cy - uy * nextScale;
-      return clampTransform(nextScale, nextTx, nextTy, box.width, box.height);
-    });
+    setTransform((prev) => zoomAroundPoint(prev, factor, cx, cy, box.width, box.height));
   }
 
   function consumeTapGuard(): boolean {
