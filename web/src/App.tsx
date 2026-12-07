@@ -211,7 +211,7 @@ function AppShell() {
                 >
                   <span className="user-pill-dot" aria-hidden="true" />
                   <span className="user-pill-name">{user.nickname}</span>
-                  <span style={{ color: 'var(--muted)', fontSize: '0.72rem', flexShrink: 0 }}>
+                  <span style={{ color: 'var(--muted-foreground)', fontSize: '0.72rem', flexShrink: 0 }}>
                     Keluar
                   </span>
                 </button>
