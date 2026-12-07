@@ -210,6 +210,95 @@ describe('wall holds catalog and custom grades routes', () => {
     expect(((await patch2.json()) as { hold: { status: string } }).hold.status).toBe('active');
   });
 
+  it('allows admin to delete a single unused hold and rejects non-admin/invalid/missing', async () => {
+    const createRes = await app.request(`/api/snapshots/${snapshotId}/holds`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ x: 0.4, y: 0.4, radius: 0.025 }),
+    });
+    const holdId = ((await createRes.json()) as { holds: Array<{ id: number }> }).holds[0]!.id;
+
+    const forbidden = await app.request(`/api/holds/${holdId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${climberToken}` },
+    });
+    expect(forbidden.status).toBe(403);
+
+    const badId = await app.request('/api/holds/abc', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(badId.status).toBe(400);
+
+    const delOk = await app.request(`/api/holds/${holdId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(delOk.status).toBe(200);
+    expect(await delOk.json()).toEqual({ ok: true, id: holdId });
+
+    const missing = await app.request(`/api/holds/${holdId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(missing.status).toBe(404);
+  });
+
+  it('refuses deleting a single hold with 409 when referenced by problem_holds or attempts', async () => {
+    const createRes = await app.request(`/api/snapshots/${snapshotId}/holds`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        holds: [
+          { x: 0.2, y: 0.2, radius: 0.025 },
+          { x: 0.8, y: 0.8, radius: 0.025 },
+        ],
+      }),
+    });
+    const created = ((await createRes.json()) as { holds: Array<{ id: number }> }).holds;
+    const holdInProblem = created[0]!.id;
+    const holdInAttempt = created[1]!.id;
+
+    const wall = db.prepare("SELECT id FROM walls WHERE slug = 'xwasi'").get() as { id: number };
+    const grade = db.prepare('SELECT id FROM grades WHERE wall_id = ? LIMIT 1').get(wall.id) as {
+      id: number;
+    };
+    const user = db.prepare('SELECT id FROM users LIMIT 1').get() as { id: number };
+    const probRes = db
+      .prepare(
+        `INSERT INTO problems (wall_id, snapshot_id, setter_id, grade_id, name, mode)
+         VALUES (?, ?, ?, ?, 'HoldRefRoute', 'normal')`
+      )
+      .run(wall.id, snapshotId, user.id, grade.id);
+    const problemId = Number(probRes.lastInsertRowid);
+
+    db.prepare(`INSERT INTO problem_holds (problem_id, hold_id, role) VALUES (?, ?, 'start')`).run(
+      problemId,
+      holdInProblem
+    );
+    db.prepare(
+      `INSERT INTO attempts (problem_id, user_id, outcome, fell_hold_id) VALUES (?, ?, 'try', ?)`
+    ).run(problemId, user.id, holdInAttempt);
+
+    const blockedProblem = await app.request(`/api/holds/${holdInProblem}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(blockedProblem.status).toBe(409);
+
+    const blockedAttempt = await app.request(`/api/holds/${holdInAttempt}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(blockedAttempt.status).toBe(409);
+  });
+
   it('allows non-admin to GET holds (200) and rejects mutations (403)', async () => {
     const getRes = await app.request(`/api/snapshots/${snapshotId}/holds`, {
       headers: { Authorization: `Bearer ${climberToken}` },

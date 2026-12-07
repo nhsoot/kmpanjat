@@ -415,5 +415,39 @@ export function createHoldRoutes(db: DatabaseSync): Hono<AppEnv> {
     return c.json({ hold }, 200);
   });
 
+  router.delete('/:holdId', requireAdmin(db), (c) => {
+    const holdId = Number(c.req.param('holdId'));
+    if (!Number.isInteger(holdId) || holdId <= 0) {
+      return c.json({ error: 'holdId tidak valid' }, 400);
+    }
+
+    const existing = db.prepare('SELECT id FROM wall_holds WHERE id = ?').get(holdId) as
+      | { id: number }
+      | undefined;
+    if (!existing) {
+      return c.json({ error: 'Hold tidak ditemukan' }, 404);
+    }
+
+    const usedInProblems = db
+      .prepare('SELECT COUNT(*) AS count FROM problem_holds WHERE hold_id = ?')
+      .get(holdId) as { count: number };
+    const usedInAttempts = db
+      .prepare('SELECT COUNT(*) AS count FROM attempts WHERE fell_hold_id = ?')
+      .get(holdId) as { count: number };
+
+    if (usedInProblems.count > 0 || usedInAttempts.count > 0) {
+      return c.json(
+        {
+          error:
+            'Hold ini sudah dipakai oleh jalur atau log percobaan. Gunakan Tandai Dilepas sebagai gantinya.',
+        },
+        409
+      );
+    }
+
+    db.prepare('DELETE FROM wall_holds WHERE id = ?').run(holdId);
+    return c.json({ ok: true, id: holdId }, 200);
+  });
+
   return router;
 }

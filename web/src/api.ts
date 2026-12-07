@@ -157,6 +157,10 @@ export const api = {
     });
   },
 
+  deleteHold(holdId: number): Promise<{ ok: boolean; id: number }> {
+    return requestJson(`/api/holds/${holdId}`, { method: 'DELETE' });
+  },
+
   createGrade(
     slug: string,
     payload: { label: string; color: string; rank_order: number }
