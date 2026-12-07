@@ -3,6 +3,7 @@ import {
   acceptedOnly,
   rejectedCount,
   restoreAll,
+  scaleHoldSize,
   toggleRejected,
   type StagedDraft,
 } from '../web/src/lib/stagedHolds.ts';
@@ -45,5 +46,22 @@ describe('stagedHolds soft-reject', () => {
     const r = restoreAll(l);
     expect(rejectedCount(r)).toBe(0);
     expect(acceptedOnly(r)).toHaveLength(3);
+  });
+
+  it('scaleHoldSize scales elliptical rx/ry proportionally and clamps to safe bounds', () => {
+    const shrunk = scaleHoldSize({ radius: 0.08, rx: 0.14, ry: 0.1 }, 0.04);
+    expect(shrunk).toEqual({ radius: 0.04, rx: 0.07, ry: 0.05 });
+
+    const clampedHigh = scaleHoldSize({ radius: 0.04, rx: 0.2, ry: 0.1 }, 0.12);
+    expect(clampedHigh.radius).toBe(0.12);
+    expect(clampedHigh.rx).toBe(0.24);
+    expect(clampedHigh.ry).toBe(0.24);
+  });
+
+  it('scaleHoldSize keeps circular holds without rx/ry unchanged as circles', () => {
+    const resized = scaleHoldSize({ radius: 0.028 }, 0.014);
+    expect(resized).toEqual({ radius: 0.014 });
+    expect('rx' in resized).toBe(false);
+    expect('ry' in resized).toBe(false);
   });
 });

@@ -27,3 +27,23 @@ export function acceptedOnly(list: StagedDraft[]): AcceptedHold[] {
     .filter((h) => !h.rejected)
     .map(({ rejected: _rejected, ...rest }) => rest);
 }
+
+function round4(value: number): number {
+  return Math.round(value * 10000) / 10000;
+}
+
+export function scaleHoldSize(
+  hold: { radius: number; rx?: number | null; ry?: number | null },
+  nextRadius: number
+): { radius: number; rx?: number | null; ry?: number | null } {
+  const clampedRadius = round4(Math.min(0.24, Math.max(0.008, nextRadius)));
+  if (hold.rx != null || hold.ry != null) {
+    const scale = hold.radius > 0 ? clampedRadius / hold.radius : 1;
+    return {
+      radius: clampedRadius,
+      ...(hold.rx != null ? { rx: round4(Math.min(0.24, Math.max(0.006, hold.rx * scale))) } : {}),
+      ...(hold.ry != null ? { ry: round4(Math.min(0.24, Math.max(0.006, hold.ry * scale))) } : {}),
+    };
+  }
+  return { radius: clampedRadius };
+}
