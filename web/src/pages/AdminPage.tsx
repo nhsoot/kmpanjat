@@ -7,6 +7,7 @@ import {
   acceptedOnly,
   rejectedCount,
   restoreAll,
+  scaleHoldSize,
   toggleRejected,
   type StagedDraft,
 } from '../lib/stagedHolds.ts';
@@ -34,11 +35,13 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   const [detecting, setDetecting] = useState(false);
   const [resettingHolds, setResettingHolds] = useState(false);
   const [confirmResetHolds, setConfirmResetHolds] = useState(false);
-  const [toolMode, setToolMode] = useState<'add' | 'edit'>('add');
+  const [toolMode, setToolMode] = useState<'add' | 'edit' | 'reject' | 'toggle'>('add');
   const [defaultRadius, setDefaultRadius] = useState(0.028);
   const [activeStagedIndex, setActiveStagedIndex] = useState<number | null>(null);
   const [selectedHoldId, setSelectedHoldId] = useState<number | null>(null);
   const [pendingRadius, setPendingRadius] = useState<number>(0.028);
+  const [confirmDeleteHoldId, setConfirmDeleteHoldId] = useState<number | null>(null);
+  const [deletingHold, setDeletingHold] = useState(false);
 
   const [newGradeLabel, setNewGradeLabel] = useState('');
   const [newGradeColor, setNewGradeColor] = useState('#a855f7');
@@ -82,13 +85,12 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   );
   const stagedRejected = rejectedCount(stagedHolds);
   const stagedAcceptedCount = stagedHolds.length - stagedRejected;
-  const activeStagedDraft =
-    activeStagedIndex != null &&
-    stagedHolds[activeStagedIndex] &&
-    !stagedHolds[activeStagedIndex]!.rejected
-      ? stagedHolds[activeStagedIndex]!
-      : null;
-  const liveAddRadius = activeStagedDraft ? activeStagedDraft.radius : defaultRadius;
+  const selectedStagedDraft =
+    activeStagedIndex != null ? (stagedHolds[activeStagedIndex] ?? null) : null;
+  const liveAddRadius =
+    selectedStagedDraft && !selectedStagedDraft.rejected
+      ? selectedStagedDraft.radius
+      : defaultRadius;
   const normalizedUploadLabel = (panelLabel.trim() || 'Papan 1').toLowerCase();
   const conflictingActiveSnapshot = activeSnapshots.find(
     (s) => (s.panel_label || 'Papan 1').trim().toLowerCase() === normalizedUploadLabel
@@ -132,6 +134,18 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       setPendingRadius(selectedHold.radius);
     }
   }, [selectedHold?.id, selectedHold?.radius]);
+
+  useEffect(() => {
+    if (stagedHolds.length === 0 && toolMode === 'reject') {
+      setToolMode('edit');
+    } else if (stagedHolds.length > 0 && toolMode === 'toggle') {
+      setToolMode('reject');
+    }
+  }, [stagedHolds.length, toolMode]);
+
+  useEffect(() => {
+    setConfirmDeleteHoldId(null);
+  }, [selectedHoldId, currentSnapshotId]);
 
   if (!user || user.role !== 'admin') {
     return (
@@ -217,36 +231,34 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   function handleCanvasBackgroundClick(coords: { x: number; y: number }) {
     if (!currentSnapshot || toolMode !== 'add') return;
     setErrorMsg(null);
+    setSelectedHoldId(null);
     const nextIdx = stagedHolds.length;
     setStagedHolds((prev) => [...prev, { x: coords.x, y: coords.y, radius: defaultRadius }]);
     setActiveStagedIndex(nextIdx);
   }
 
   function handleRadiusSliderChange(nextRadius: number) {
-    setDefaultRadius(nextRadius);
-    if (activeStagedIndex == null || !activeStagedDraft) return;
+    if (toolMode === 'add') {
+      setDefaultRadius(nextRadius);
+    }
+    if (activeStagedIndex == null || !selectedStagedDraft) return;
     setStagedHolds((prev) =>
-      prev.map((h, i) => {
-        if (i !== activeStagedIndex) return h;
-        if (h.rx != null || h.ry != null) {
-          const scale = h.radius > 0 ? nextRadius / h.radius : 1;
-          return {
-            ...h,
-            radius: nextRadius,
-            ...(h.rx != null ? { rx: Math.min(0.24, Math.max(0.006, h.rx * scale)) } : {}),
-            ...(h.ry != null ? { ry: Math.min(0.24, Math.max(0.006, h.ry * scale)) } : {}),
-          };
-        }
-        return { ...h, radius: nextRadius };
-      })
+      prev.map((h, i) => (i === activeStagedIndex ? { ...h, ...scaleHoldSize(h, nextRadius) } : h))
     );
   }
 
   function handleStagedHoldClick(index: number) {
-    const target = stagedHolds[index];
-    setStagedHolds((prev) => toggleRejected(prev, index));
-    if (target && !target.rejected && activeStagedIndex === index) {
-      setActiveStagedIndex(null);
+    if (toolMode === 'reject') {
+      const target = stagedHolds[index];
+      setStagedHolds((prev) => toggleRejected(prev, index));
+      if (target && !target.rejected && activeStagedIndex === index) {
+        setActiveStagedIndex(null);
+      }
+      return;
+    }
+    if (toolMode === 'edit') {
+      setSelectedHoldId(null);
+      setActiveStagedIndex(index);
     }
   }
 
@@ -264,8 +276,8 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     try {
       const detectSnapId = currentSnapshot.id;
       const res = await api.detectSnapshotHolds(detectSnapId);
-      setToolMode('add');
       if (res.candidates.length === 0) {
+        setToolMode('add');
         setStatusMsg(
           res.skipped_existing > 0
             ? `Semua ${res.skipped_existing} hold yang terdeteksi sudah ada di katalog.`
@@ -274,10 +286,11 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       } else {
         updateStaged(detectSnapId, (prev) => [...prev, ...res.candidates]);
         setActiveStagedIndex(null);
+        setToolMode('edit');
         const skipNote =
           res.skipped_existing > 0 ? ` (${res.skipped_existing} sudah ada, dilewati)` : '';
         setStatusMsg(
-          `Auto-deteksi menemukan ${res.candidates.length} kandidat hold${skipNote}. Tap lingkaran biru untuk menolak yang meleset (tap lagi untuk pulihkan), tap foto untuk tambah, lalu klik Simpan Hold Baru.`
+          `Auto-deteksi menemukan ${res.candidates.length} kandidat hold${skipNote}. Mode Edit aktif: tap lingkaran untuk geser/ubah ukuran/tolak, pakai "Tolak Cepat" untuk 1-tap tolak, atau "+ Tambah" untuk tambah hold manual di area volume.`
         );
       }
     } catch (err) {
@@ -308,18 +321,83 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
 
   async function handleHoldClick(holdId: number) {
     setSelectedHoldId(holdId);
-    if (toolMode === 'edit') {
-      const target = snapshotHolds.find((h) => h.id === holdId);
-      if (!target) return;
-      const nextStatus = target.status === 'active' ? 'removed' : 'active';
-      try {
-        const res = await api.patchHold(holdId, { status: nextStatus });
-        setSnapshotHolds((prev) => prev.map((h) => (h.id === holdId ? res.hold : h)));
-        await onWallUpdated();
-      } catch (err) {
-        setErrorMsg(err instanceof ApiError ? err.message : 'Gagal ubah status hold');
+    setActiveStagedIndex(null);
+    if (toolMode !== 'toggle') return;
+    const target = snapshotHolds.find((h) => h.id === holdId);
+    if (!target) return;
+    const nextStatus = target.status === 'active' ? 'removed' : 'active';
+    try {
+      const res = await api.patchHold(holdId, { status: nextStatus });
+      setSnapshotHolds((prev) => prev.map((h) => (h.id === holdId ? res.hold : h)));
+      await onWallUpdated();
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal ubah status hold');
+    }
+  }
+
+  function handleSavedHoldMove(holdId: number, coords: { x: number; y: number }) {
+    setSnapshotHolds((prev) =>
+      prev.map((h) => (h.id === holdId ? { ...h, x: coords.x, y: coords.y } : h))
+    );
+  }
+
+  async function handleSavedHoldMoveEnd(
+    holdId: number,
+    coords: { x: number; y: number },
+    moved: boolean
+  ) {
+    if (!moved) return;
+    const target = snapshotHolds.find((h) => h.id === holdId);
+    if (!target) return;
+    if (
+      Math.abs(target.x - coords.x) < 0.0005 &&
+      Math.abs(target.y - coords.y) < 0.0005
+    ) {
+      return;
+    }
+    setErrorMsg(null);
+    try {
+      const res = await api.patchHold(holdId, { x: coords.x, y: coords.y });
+      setSnapshotHolds((prev) => prev.map((h) => (h.id === holdId ? res.hold : h)));
+      await onWallUpdated();
+      setStatusMsg('Posisi hold disimpan.');
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal memindahkan hold');
+      if (currentSnapshotId) {
+        const fresh = await api.getSnapshotHolds(currentSnapshotId).catch(() => null);
+        if (fresh) setSnapshotHolds(fresh.holds);
       }
     }
+  }
+
+  async function handleDeleteSelectedHold() {
+    if (!selectedHold || deletingHold) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setDeletingHold(true);
+    try {
+      await api.deleteHold(selectedHold.id);
+      setSnapshotHolds((prev) => prev.filter((h) => h.id !== selectedHold.id));
+      setSelectedHoldId(null);
+      setConfirmDeleteHoldId(null);
+      await onWallUpdated();
+      setStatusMsg('Hold dihapus dari katalog.');
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Gagal menghapus hold');
+    } finally {
+      setDeletingHold(false);
+    }
+  }
+
+  function commitSelectedHoldRadius() {
+    if (!selectedHold) return;
+    if (Math.abs(pendingRadius - selectedHold.radius) <= 0.0001) return;
+    const next = scaleHoldSize(selectedHold, pendingRadius);
+    void handleSelectedHoldPatch({
+      radius: next.radius,
+      rx: next.rx ?? null,
+      ry: next.ry ?? null,
+    });
   }
 
   async function handleSelectedHoldPatch(patch: {
@@ -705,15 +783,33 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                   className={`chip ${toolMode === 'add' ? 'active' : ''}`}
                   onClick={() => setToolMode('add')}
                 >
-                  + Tap Foto Tambah Hold
+                  + Tambah
                 </button>
                 <button
                   type="button"
                   className={`chip ${toolMode === 'edit' ? 'active' : ''}`}
                   onClick={() => setToolMode('edit')}
                 >
-                  Toggle Dilepas / Aktif
+                  Edit
                 </button>
+                {stagedHolds.length > 0 && (
+                  <button
+                    type="button"
+                    className={`chip ${toolMode === 'reject' ? 'active' : ''}`}
+                    onClick={() => setToolMode('reject')}
+                  >
+                    Tolak Cepat
+                  </button>
+                )}
+                {stagedHolds.length === 0 && (
+                  <button
+                    type="button"
+                    className={`chip ${toolMode === 'toggle' ? 'active' : ''}`}
+                    onClick={() => setToolMode('toggle')}
+                  >
+                    Toggle Dilepas
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
@@ -767,11 +863,19 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                 holds={snapshotHolds}
                 stagedHolds={stagedHolds}
                 activeStagedIndex={activeStagedIndex}
-                onActiveStagedMove={toolMode === 'add' ? handleActiveStagedMove : undefined}
+                onActiveStagedMove={
+                  (toolMode === 'add' || toolMode === 'edit') && !selectedStagedDraft?.rejected
+                    ? handleActiveStagedMove
+                    : undefined
+                }
                 highlightHoldId={selectedHoldId}
                 onBackgroundClick={toolMode === 'add' ? handleCanvasBackgroundClick : undefined}
                 onHoldClick={handleHoldClick}
                 onStagedHoldClick={handleStagedHoldClick}
+                draggableHoldId={toolMode === 'edit' ? selectedHoldId : null}
+                onHoldMove={handleSavedHoldMove}
+                onHoldMoveEnd={handleSavedHoldMoveEnd}
+                includeRejectedStagedClicks={toolMode === 'reject'}
                 onSwipePanel={
                   activeSnapshots.length > 1
                     ? (dir) => {
@@ -792,17 +896,30 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
             </div>
 
             <div className="admin-holds-inspector stack">
-              {toolMode === 'add' && (
+              <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.45 }}>
+                {toolMode === 'add' &&
+                  'Mode Tambah: tap foto untuk menaruh hold baru. Drag hold draft untuk geser, atur ukuran lewat slider.'}
+                {toolMode === 'edit' &&
+                  (selectedStagedDraft
+                    ? 'Mode Edit: draft terpilih. Drag untuk geser, ubah ukuran di bawah, atau tandai tolak.'
+                    : selectedHold
+                      ? 'Mode Edit: hold tersimpan terpilih. Drag untuk pindah, ubah ukuran/status/hapus di kartu bawah.'
+                      : 'Mode Edit: tap hold untuk memilih — hold kecil di atas volume besar ikut terpilih. Drag hold terpilih untuk menggeser.')}
+                {toolMode === 'reject' &&
+                  'Mode Tolak Cepat: tap sekali untuk menolak atau memulihkan kandidat.'}
+                {toolMode === 'toggle' &&
+                  'Mode Toggle: tap hold untuk menandai dilepas / aktif kembali.'}
+              </p>
+
+              {toolMode === 'add' && !selectedStagedDraft && (
                 <label className="stack" style={{ gap: 4 }}>
                   <span className="muted tabular-nums">
-                    {activeStagedDraft
-                      ? `Radius Hold Terakhir: ${liveAddRadius.toFixed(3)}`
-                      : `Radius Hold Default: ${liveAddRadius.toFixed(3)}`}
+                    Radius Hold Default: {liveAddRadius.toFixed(3)}
                   </span>
                   <input
                     type="range"
-                    min={0.012}
-                    max={0.08}
+                    min={0.01}
+                    max={0.14}
                     step={0.002}
                     value={liveAddRadius}
                     onChange={(e) => handleRadiusSliderChange(Number(e.target.value))}
@@ -810,14 +927,73 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                 </label>
               )}
 
+              {selectedStagedDraft && (toolMode === 'add' || toolMode === 'edit') && (
+                <div className="card stack" style={{ background: 'var(--surface-input)' }}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <span className={selectedStagedDraft.rejected ? 'muted' : undefined}>
+                      Draft #{activeStagedIndex! + 1}
+                      {selectedStagedDraft.rejected ? ' (Ditolak)' : ''}
+                    </span>
+                    <span className="muted tabular-nums">
+                      x {selectedStagedDraft.x.toFixed(3)} · y {selectedStagedDraft.y.toFixed(3)}
+                    </span>
+                  </div>
+                  <label className="stack" style={{ gap: 4 }}>
+                    <span className="muted tabular-nums">
+                      Ukuran Draft ({selectedStagedDraft.radius.toFixed(3)})
+                    </span>
+                    <input
+                      type="range"
+                      min={0.01}
+                      max={0.14}
+                      step={0.002}
+                      value={selectedStagedDraft.radius}
+                      onChange={(e) => handleRadiusSliderChange(Number(e.target.value))}
+                    />
+                  </label>
+                  <div className="row-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        const idx = activeStagedIndex!;
+                        setStagedHolds((prev) =>
+                          prev.map((h, i) => (i === idx ? { ...h, rejected: !h.rejected } : h))
+                        );
+                      }}
+                    >
+                      {selectedStagedDraft.rejected ? 'Pulihkan Draft' : 'Tolak Draft'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setActiveStagedIndex(null)}
+                    >
+                      Tutup
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => {
+                        const idx = activeStagedIndex!;
+                        setStagedHolds((prev) => prev.filter((_, i) => i !== idx));
+                        setActiveStagedIndex(null);
+                      }}
+                    >
+                      Buang Draft
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {stagedHolds.length > 0 && (
                 <div className="warn-box stack" style={{ gap: 8 }}>
                   <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                     <span>
                       <strong>{stagedAcceptedCount} hold draft</strong>
-                      {stagedRejected > 0 && <> · {stagedRejected} ditolak</>} — drag lingkaran putih
-                      untuk geser, tap lingkaran biru untuk tolak (tap lagi untuk pulihkan), tap foto
-                      untuk tambah
+                      {stagedRejected > 0 && <> · {stagedRejected} ditolak</>} — tap lingkaran
+                      untuk pilih (mode Edit), drag untuk geser, atau pakai &quot;Tolak Cepat&quot;
+                      untuk 1-tap tolak.
                     </span>
                     <div className="row">
                       <button
@@ -889,45 +1065,57 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                       {selectedHold.status === 'active' ? 'Tandai Dilepas' : 'Aktifkan Lagi'}
                     </button>
                   </div>
+                  <span className="muted tabular-nums" style={{ fontSize: 12 }}>
+                    x {selectedHold.x.toFixed(4)} · y {selectedHold.y.toFixed(4)} — drag hold di
+                    kanvas untuk memindahkan
+                  </span>
                   <label className="stack" style={{ gap: 4 }}>
                     <span className="muted">Ukuran Hold Terpilih ({pendingRadius.toFixed(3)})</span>
                     <input
                       type="range"
-                      min={0.012}
-                      max={0.08}
+                      min={0.01}
+                      max={0.14}
                       step={0.002}
                       value={pendingRadius}
                       onChange={(e) => setPendingRadius(Number(e.target.value))}
-                      onPointerUp={() => {
-                        if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
-                          const scale = selectedHold.radius > 0 ? pendingRadius / selectedHold.radius : 1;
-                          void handleSelectedHoldPatch({
-                            radius: pendingRadius,
-                            ...(selectedHold.rx != null
-                              ? { rx: Math.min(0.24, Math.max(0.006, selectedHold.rx * scale)) }
-                              : {}),
-                            ...(selectedHold.ry != null
-                              ? { ry: Math.min(0.24, Math.max(0.006, selectedHold.ry * scale)) }
-                              : {}),
-                          });
-                        }
-                      }}
-                      onKeyUp={() => {
-                        if (Math.abs(pendingRadius - selectedHold.radius) > 0.0001) {
-                          const scale = selectedHold.radius > 0 ? pendingRadius / selectedHold.radius : 1;
-                          void handleSelectedHoldPatch({
-                            radius: pendingRadius,
-                            ...(selectedHold.rx != null
-                              ? { rx: Math.min(0.24, Math.max(0.006, selectedHold.rx * scale)) }
-                              : {}),
-                            ...(selectedHold.ry != null
-                              ? { ry: Math.min(0.24, Math.max(0.006, selectedHold.ry * scale)) }
-                              : {}),
-                          });
-                        }
-                      }}
+                      onPointerUp={commitSelectedHoldRadius}
+                      onKeyUp={commitSelectedHoldRadius}
                     />
                   </label>
+                  {confirmDeleteHoldId === selectedHold.id ? (
+                    <div className="warn-box stack" style={{ gap: 8 }}>
+                      <span>
+                        Hapus hold #{selectedHold.id} dari katalog? Hold yang sudah dipakai rute
+                        atau attempt akan ditolak server.
+                      </span>
+                      <div className="row">
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => void handleDeleteSelectedHold()}
+                          disabled={deletingHold}
+                        >
+                          {deletingHold ? 'Menghapus...' : 'Ya, Hapus'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setConfirmDeleteHoldId(null)}
+                          disabled={deletingHold}
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setConfirmDeleteHoldId(selectedHold.id)}
+                    >
+                      Hapus Hold...
+                    </button>
+                  )}
                 </div>
               )}
             </div>

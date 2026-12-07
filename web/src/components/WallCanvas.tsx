@@ -68,7 +68,11 @@ interface WallCanvasProps {
   onSwipePanel?: (direction: 'prev' | 'next') => void;
   draggableHoldId?: number | null;
   onHoldMove?: (holdId: number, coords: { x: number; y: number }) => void;
-  onHoldMoveEnd?: (holdId: number, coords: { x: number; y: number }) => void;
+  onHoldMoveEnd?: (
+    holdId: number,
+    coords: { x: number; y: number },
+    moved: boolean
+  ) => void;
   includeRejectedStagedClicks?: boolean;
 }
 
@@ -325,7 +329,7 @@ export function WallCanvas({
         suppressNextClickRef.current = true;
         if (drag.kind === 'hold') {
           if (allowSwipe) {
-            dragCallbacksRef.current.onHoldMoveEnd?.(drag.holdId, drag.lastCoords);
+            dragCallbacksRef.current.onHoldMoveEnd?.(drag.holdId, drag.lastCoords, drag.moved);
           } else {
             // pointercancel -> revert preview
             dragCallbacksRef.current.onHoldMove?.(drag.holdId, drag.startCoords);
