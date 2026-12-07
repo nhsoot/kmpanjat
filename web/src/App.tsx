@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { api } from './api.ts';
 import type { AuthUser, WallDetailResponse } from './types.ts';
 import { AuthModal } from './components/AuthModal.tsx';
@@ -9,11 +18,73 @@ import { ProblemCreatePage } from './pages/ProblemCreatePage.tsx';
 import { ProblemViewPage } from './pages/ProblemViewPage.tsx';
 import { LeaderboardPage } from './pages/LeaderboardPage.tsx';
 
-export function App() {
+function stripAuthModalState(state: unknown): Record<string, unknown> | null {
+  if (!state || typeof state !== 'object') return null;
+  const copy = { ...(state as Record<string, unknown>) };
+  delete copy.authModal;
+  return Object.keys(copy).length > 0 ? copy : null;
+}
+
+function AppShell() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [wallData, setWallData] = useState<WallDetailResponse | null>(null);
-  const [authOpen, setAuthOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const closingKeyRef = useRef<string | null>(null);
+
+  const isAuthModalState = Boolean(
+    location.state &&
+      typeof location.state === 'object' &&
+      (location.state as { authModal?: unknown }).authModal === true
+  );
+  const authOpen = isAuthModalState && !user;
+
+  useEffect(() => {
+    closingKeyRef.current = null;
+  }, [location.key]);
+
+  const openAuth = useCallback(() => {
+    if (isAuthModalState) return;
+    const prevState =
+      location.state && typeof location.state === 'object'
+        ? (location.state as Record<string, unknown>)
+        : {};
+    navigate(
+      { pathname: location.pathname, search: location.search, hash: location.hash },
+      { state: { ...prevState, authModal: true } }
+    );
+  }, [
+    isAuthModalState,
+    location.pathname,
+    location.search,
+    location.hash,
+    location.state,
+    navigate,
+  ]);
+
+  const closeAuth = useCallback(() => {
+    if (!isAuthModalState) return;
+    if (closingKeyRef.current === location.key) return;
+    closingKeyRef.current = location.key;
+    const histIdx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (histIdx > 0) {
+      navigate(-1);
+    } else {
+      navigate(
+        { pathname: location.pathname, search: location.search, hash: location.hash },
+        { replace: true, state: stripAuthModalState(location.state) }
+      );
+    }
+  }, [
+    isAuthModalState,
+    location.key,
+    location.pathname,
+    location.search,
+    location.hash,
+    location.state,
+    navigate,
+  ]);
 
   const refreshWall = useCallback(async () => {
     try {
@@ -43,8 +114,7 @@ export function App() {
   }
 
   return (
-    <BrowserRouter>
-      <div className="app-shell">
+    <div className="app-shell">
         <header className="app-header">
           <Link to="/w/xwasi" className="brand-wrap">
             <span className="live-dot" aria-hidden="true" />
@@ -150,7 +220,7 @@ export function App() {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={() => setAuthOpen(true)}
+                onClick={openAuth}
               >
                 Masuk
               </button>
@@ -167,7 +237,7 @@ export function App() {
                 <WallBrowsePage
                   user={user}
                   wallData={wallData}
-                  onOpenAuth={() => setAuthOpen(true)}
+                  onOpenAuth={openAuth}
                 />
               }
             />
@@ -178,7 +248,7 @@ export function App() {
                   key="create"
                   user={user}
                   wallData={wallData}
-                  onOpenAuth={() => setAuthOpen(true)}
+                  onOpenAuth={openAuth}
                 />
               }
             />
@@ -190,13 +260,13 @@ export function App() {
                   user={user}
                   wallData={wallData}
                   defaultMode="addon"
-                  onOpenAuth={() => setAuthOpen(true)}
+                  onOpenAuth={openAuth}
                 />
               }
             />
             <Route
               path="/w/:slug/p/:id"
-              element={<ProblemViewPage user={user} onOpenAuth={() => setAuthOpen(true)} />}
+              element={<ProblemViewPage user={user} onOpenAuth={openAuth} />}
             />
             <Route path="/w/:slug/leaderboard" element={<LeaderboardPage />} />
             <Route
@@ -206,7 +276,7 @@ export function App() {
                   user={user}
                   wallData={wallData}
                   onWallUpdated={refreshWall}
-                  onOpenAuth={() => setAuthOpen(true)}
+                  onOpenAuth={openAuth}
                 />
               }
             />
@@ -218,13 +288,13 @@ export function App() {
                 <ProblemCreatePage
                   user={user}
                   wallData={wallData}
-                  onOpenAuth={() => setAuthOpen(true)}
+                  onOpenAuth={openAuth}
                 />
               }
             />
             <Route
               path="/problems/:id"
-              element={<ProblemViewPage user={user} onOpenAuth={() => setAuthOpen(true)} />}
+              element={<ProblemViewPage user={user} onOpenAuth={openAuth} />}
             />
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route
@@ -234,7 +304,7 @@ export function App() {
                   user={user}
                   wallData={wallData}
                   onWallUpdated={refreshWall}
-                  onOpenAuth={() => setAuthOpen(true)}
+                  onOpenAuth={openAuth}
                 />
               }
             />
@@ -294,10 +364,17 @@ export function App() {
 
         <AuthModal
           open={authOpen}
-          onClose={() => setAuthOpen(false)}
+          onClose={closeAuth}
           onSuccess={(u) => setUser(u)}
         />
       </div>
+  );
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <AppShell />
     </BrowserRouter>
   );
 }
