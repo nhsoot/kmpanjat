@@ -118,3 +118,118 @@ export function detectHorizontalSwipe(
   if (Math.abs(dx) <= Math.abs(dy) * 1.5) return null;
   return dx < 0 ? 'next' : 'prev';
 }
+
+export interface HoldGeometry {
+  x: number;
+  y: number;
+  radius: number;
+  rx?: number | null;
+  ry?: number | null;
+}
+
+export interface EllipseSvgMetrics {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  area: number;
+}
+
+export interface TouchMetrics {
+  padSvg: number;
+  tightPadSvg: number;
+  minTapSvg: number;
+}
+
+export interface PickableHoldCandidate extends HoldGeometry {
+  key: string;
+  priority?: number;
+}
+
+export function getHoldSvgMetrics(
+  hold: HoldGeometry,
+  vw: number,
+  vh: number
+): EllipseSvgMetrics {
+  const cx = hold.x * vw;
+  const cy = hold.y * vh;
+  const r = Math.max(hold.radius * vw, 10);
+  const rx = hold.rx != null ? Math.max(hold.rx * vw, 9) : r;
+  const ry = hold.ry != null ? Math.max(hold.ry * vh, 9) : r;
+  return { cx, cy, rx, ry, area: rx * ry };
+}
+
+export function sortIndicesByAreaDesc<T extends HoldGeometry>(
+  items: readonly T[],
+  vw: number,
+  vh: number
+): number[] {
+  return items
+    .map((item, index) => ({ index, area: getHoldSvgMetrics(item, vw, vh).area }))
+    .sort((a, b) => b.area - a.area || a.index - b.index)
+    .map((entry) => entry.index);
+}
+
+export function computeTouchMetrics(svgWidthPx: number, vw: number): TouchMetrics {
+  const safeVw = vw > 0 ? vw : 1000;
+  if (svgWidthPx <= 0) {
+    return { padSvg: 10, tightPadSvg: 4.5, minTapSvg: 18 };
+  }
+  const padSvg = clamp((10 / svgWidthPx) * safeVw, 4, 22);
+  const tightPadSvg = Math.min(padSvg * 0.45, 6);
+  const minTapSvg = clamp((18 / svgWidthPx) * safeVw, 12, 26);
+  return { padSvg, tightPadSvg, minTapSvg };
+}
+
+export function pickHoldAtPoint<T extends PickableHoldCandidate>(
+  pointSvg: { x: number; y: number },
+  candidates: readonly T[],
+  vw: number,
+  vh: number,
+  touch: TouchMetrics
+): T | null {
+  let bestDirect: { item: T; area: number; distSq: number; priority: number } | null = null;
+  let bestPadded: { item: T; area: number; distSq: number; priority: number } | null = null;
+
+  for (const item of candidates) {
+    const m = getHoldSvgMetrics(item, vw, vh);
+    const dx = pointSvg.x - m.cx;
+    const dy = pointSvg.y - m.cy;
+    const prio = item.priority ?? 0;
+
+    const directRx = m.rx + touch.tightPadSvg;
+    const directRy = m.ry + touch.tightPadSvg;
+    const directDistSq = (dx / directRx) ** 2 + (dy / directRy) ** 2;
+
+    if (directDistSq <= 1) {
+      if (
+        !bestDirect ||
+        m.area < bestDirect.area - 0.01 ||
+        (Math.abs(m.area - bestDirect.area) <= 0.01 &&
+          (prio > bestDirect.priority ||
+            (prio === bestDirect.priority && directDistSq < bestDirect.distSq)))
+      ) {
+        bestDirect = { item, area: m.area, distSq: directDistSq, priority: prio };
+      }
+      continue;
+    }
+
+    const hitRx = Math.max(m.rx + touch.padSvg, touch.minTapSvg);
+    const hitRy = Math.max(m.ry + touch.padSvg, touch.minTapSvg);
+    const padDistSq = (dx / hitRx) ** 2 + (dy / hitRy) ** 2;
+
+    if (padDistSq <= 1) {
+      if (
+        !bestPadded ||
+        padDistSq < bestPadded.distSq - 0.001 ||
+        (Math.abs(padDistSq - bestPadded.distSq) <= 0.001 &&
+          (m.area < bestPadded.area - 0.01 ||
+            (Math.abs(m.area - bestPadded.area) <= 0.01 && prio > bestPadded.priority)))
+      ) {
+        bestPadded = { item, area: m.area, distSq: padDistSq, priority: prio };
+      }
+    }
+  }
+
+  return bestDirect?.item ?? bestPadded?.item ?? null;
+}
