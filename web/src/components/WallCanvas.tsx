@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -11,11 +12,16 @@ import { HOLD_ROLE_LABELS } from '../lib/holdRoles.ts';
 import {
   clampTransform,
   clientToNormalized,
+  computeTouchMetrics,
   detectHorizontalSwipe,
+  getHoldSvgMetrics,
   moveNormalizedPoint,
+  pickHoldAtPoint,
   shouldLockTouchPan,
+  sortIndicesByAreaDesc,
   zoomAroundPoint,
   type CanvasTransform,
+  type PickableHoldCandidate,
 } from '../lib/canvasMath.ts';
 import type { HoldRole } from '../types.ts';
 
@@ -60,6 +66,10 @@ interface WallCanvasProps {
   onStagedHoldClick?: (index: number) => void;
   onBackgroundClick?: (coords: { x: number; y: number }) => void;
   onSwipePanel?: (direction: 'prev' | 'next') => void;
+  draggableHoldId?: number | null;
+  onHoldMove?: (holdId: number, coords: { x: number; y: number }) => void;
+  onHoldMoveEnd?: (holdId: number, coords: { x: number; y: number }) => void;
+  includeRejectedStagedClicks?: boolean;
 }
 
 const ROLE_COLORS: Record<HoldRole, string> = {
@@ -92,6 +102,10 @@ export function WallCanvas({
   onStagedHoldClick,
   onBackgroundClick,
   onSwipePanel,
+  draggableHoldId = null,
+  onHoldMove,
+  onHoldMoveEnd,
+  includeRejectedStagedClicks = false,
 }: WallCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -115,13 +129,29 @@ export function WallCanvas({
     lastPinchMid: null,
   });
   const suppressNextClickRef = useRef(false);
-  const draggingStagedRef = useRef<{
-    index: number;
-    pointerId: number;
-    startClient: { x: number; y: number };
-    startCoords: { x: number; y: number };
-    moved: boolean;
-  } | null>(null);
+  const draggingItemRef = useRef<
+    | {
+        kind: 'staged';
+        index: number;
+        pointerId: number;
+        startClient: { x: number; y: number };
+        startCoords: { x: number; y: number };
+        lastCoords: { x: number; y: number };
+        moved: boolean;
+      }
+    | {
+        kind: 'hold';
+        holdId: number;
+        pointerId: number;
+        startClient: { x: number; y: number };
+        startCoords: { x: number; y: number };
+        lastCoords: { x: number; y: number };
+        moved: boolean;
+      }
+    | null
+  >(null);
+  const dragCallbacksRef = useRef({ onActiveStagedMove, onHoldMove, onHoldMoveEnd });
+  dragCallbacksRef.current = { onActiveStagedMove, onHoldMove, onHoldMoveEnd };
 
   const vw = 1000;
   const vh = width > 0 && height > 0 ? Math.round((1000 * height) / width) : 1000;
@@ -173,6 +203,14 @@ export function WallCanvas({
     setTransform((prev) => zoomAroundPoint(prev, factor, cx, cy, box.width, box.height));
   }
 
+  function abortDragPreview() {
+    const drag = draggingItemRef.current;
+    if (drag && drag.moved && drag.kind === 'hold') {
+      dragCallbacksRef.current.onHoldMove?.(drag.holdId, drag.startCoords);
+    }
+    draggingItemRef.current = null;
+  }
+
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest('button')) return;
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -188,7 +226,7 @@ export function WallCanvas({
       };
       suppressNextClickRef.current = false;
     } else if (pointersRef.current.size === 2) {
-      draggingStagedRef.current = null;
+      abortDragPreview();
       const pts = Array.from(pointersRef.current.values());
       const box = wrapRef.current?.getBoundingClientRect();
       gestureRef.current.wasMultiTouch = true;
@@ -212,7 +250,7 @@ export function WallCanvas({
     const box = wrap.getBoundingClientRect();
 
     if (pointersRef.current.size === 2) {
-      draggingStagedRef.current = null;
+      abortDragPreview();
       const pts = Array.from(pointersRef.current.values());
       const dist = distance(pts[0]!, pts[1]!);
       const midX = (pts[0]!.x + pts[1]!.x) / 2 - box.left;
@@ -231,7 +269,7 @@ export function WallCanvas({
       return;
     }
 
-    const drag = draggingStagedRef.current;
+    const drag = draggingItemRef.current;
     if (drag && drag.pointerId === e.pointerId && pointersRef.current.size === 1) {
       const dxPx = e.clientX - drag.startClient.x;
       const dyPx = e.clientY - drag.startClient.y;
@@ -239,12 +277,15 @@ export function WallCanvas({
         drag.moved = true;
         suppressNextClickRef.current = true;
       }
-      if (drag.moved && svgRef.current && onActiveStagedMove) {
+      if (drag.moved && svgRef.current) {
         const rect = svgRef.current.getBoundingClientRect();
-        onActiveStagedMove(
-          drag.index,
-          moveNormalizedPoint(drag.startCoords, dxPx, dyPx, rect.width, rect.height)
-        );
+        const nextCoords = moveNormalizedPoint(drag.startCoords, dxPx, dyPx, rect.width, rect.height);
+        drag.lastCoords = nextCoords;
+        if (drag.kind === 'staged') {
+          dragCallbacksRef.current.onActiveStagedMove?.(drag.index, nextCoords);
+        } else {
+          dragCallbacksRef.current.onHoldMove?.(drag.holdId, nextCoords);
+        }
       }
       gestureRef.current.lastSingle = { x: e.clientX, y: e.clientY };
       return;
@@ -276,12 +317,21 @@ export function WallCanvas({
     clientX?: number,
     clientY?: number
   ) {
-    const wasDraggingStaged = draggingStagedRef.current?.pointerId === pointerId;
-    if (wasDraggingStaged && draggingStagedRef.current) {
-      if (draggingStagedRef.current.moved) {
+    const drag = draggingItemRef.current;
+    const wasDragging = drag?.pointerId === pointerId;
+    if (wasDragging && drag) {
+      draggingItemRef.current = null;
+      if (drag.moved) {
         suppressNextClickRef.current = true;
+        if (drag.kind === 'hold') {
+          if (allowSwipe) {
+            dragCallbacksRef.current.onHoldMoveEnd?.(drag.holdId, drag.lastCoords);
+          } else {
+            // pointercancel -> revert preview
+            dragCallbacksRef.current.onHoldMove?.(drag.holdId, drag.startCoords);
+          }
+        }
       }
-      draggingStagedRef.current = null;
     }
     if (!pointersRef.current.has(pointerId)) return;
     const isLastPointer = pointersRef.current.size === 1;
@@ -297,7 +347,7 @@ export function WallCanvas({
     if (gestureRef.current.wasMultiTouch || gestureRef.current.maxMovePx >= TAP_MAX_MOVE_PX) {
       suppressNextClickRef.current = true;
     }
-    if (allowSwipe && isLastPointer && !wasDraggingStaged && swipeStateRef.current.onSwipePanel) {
+    if (allowSwipe && isLastPointer && !wasDragging && swipeStateRef.current.onSwipePanel) {
       const endPoint =
         clientX !== undefined && clientY !== undefined
           ? { x: clientX, y: clientY }
@@ -320,8 +370,8 @@ export function WallCanvas({
       releasePointer(e.pointerId, e.type === 'pointerup', e.clientX, e.clientY);
     };
     const onWindowBlur = () => {
+      abortDragPreview();
       pointersRef.current.clear();
-      draggingStagedRef.current = null;
       gestureRef.current.lastPinchDist = null;
       gestureRef.current.lastPinchMid = null;
       gestureRef.current.startSingle = null;
@@ -369,11 +419,85 @@ export function WallCanvas({
 
   function handleSvgClick(e: MouseEvent<SVGSVGElement>) {
     if (!consumeTapGuard()) return;
-    if (!onBackgroundClick || !svgRef.current) return;
+    if (!svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    onBackgroundClick(clientToNormalized(e.clientX, e.clientY, rect));
+
+    const norm = clientToNormalized(e.clientX, e.clientY, rect);
+    const pointSvg = { x: norm.x * vw, y: norm.y * vh };
+
+    if (onHoldClick || onStagedHoldClick) {
+      type Candidate = PickableHoldCandidate &
+        ({ kind: 'hold'; holdId: number } | { kind: 'staged'; index: number });
+      const candidates: Candidate[] = [];
+
+      if (onHoldClick) {
+        for (const h of holds) {
+          candidates.push({
+            key: `hold-${h.id}`,
+            kind: 'hold',
+            holdId: h.id,
+            x: h.x,
+            y: h.y,
+            radius: h.radius,
+            rx: h.rx,
+            ry: h.ry,
+            priority: h.status === 'active' ? 1 : 0,
+          });
+        }
+      }
+
+      if (onStagedHoldClick) {
+        stagedHolds.forEach((h, idx) => {
+          if (h.rejected && !includeRejectedStagedClicks) return;
+          candidates.push({
+            key: `staged-${idx}`,
+            kind: 'staged',
+            index: idx,
+            x: h.x,
+            y: h.y,
+            radius: h.radius,
+            rx: h.rx,
+            ry: h.ry,
+            priority: h.rejected ? 0 : 2,
+          });
+        });
+      }
+
+      const touch = computeTouchMetrics(rect.width, vw);
+      const hit = pickHoldAtPoint(pointSvg, candidates, vw, vh, touch);
+      if (hit) {
+        if (hit.kind === 'staged') {
+          onStagedHoldClick?.(hit.index);
+        } else {
+          onHoldClick?.(hit.holdId);
+        }
+        return;
+      }
+    }
+
+    onBackgroundClick?.(norm);
   }
+
+  const orderedHoldIndices = useMemo(() => {
+    const sorted = sortIndicesByAreaDesc(holds, vw, vh);
+    if (draggableHoldId == null) return sorted;
+    const targetPos = sorted.findIndex((idx) => holds[idx]?.id === draggableHoldId);
+    if (targetPos < 0) return sorted;
+    const [moved] = sorted.splice(targetPos, 1);
+    sorted.push(moved!);
+    return sorted;
+  }, [holds, vw, vh, draggableHoldId]);
+
+  const orderedStagedIndices = useMemo(() => {
+    const sorted = sortIndicesByAreaDesc(stagedHolds, vw, vh);
+    if (activeStagedIndex == null) return sorted;
+    const targetPos = sorted.indexOf(activeStagedIndex);
+    if (targetPos < 0) return sorted;
+    const [moved] = sorted.splice(targetPos, 1);
+    sorted.push(moved!);
+    return sorted;
+  }, [stagedHolds, vw, vh, activeStagedIndex]);
 
   const wallRatio = width > 0 && height > 0 ? Number((width / height).toFixed(4)) : 0.75;
 
@@ -458,18 +582,23 @@ export function WallCanvas({
           className="wall-canvas-svg"
           onClick={handleSvgClick}
           style={{
-            cursor: onBackgroundClick ? 'crosshair' : isZoomed ? 'grab' : 'default',
+            cursor:
+              onBackgroundClick && !onHoldClick && !onStagedHoldClick
+                ? 'crosshair'
+                : onHoldClick || onStagedHoldClick
+                  ? 'pointer'
+                  : isZoomed
+                    ? 'grab'
+                    : 'default',
           }}
         >
-          {holds.map((hold) => {
-            const cx = hold.x * vw;
-            const cy = hold.y * vh;
-            const r = Math.max(hold.radius * vw, 10);
-            const rx = hold.rx != null ? Math.max(hold.rx * vw, 9) : r;
-            const ry = hold.ry != null ? Math.max(hold.ry * vh, 9) : r;
+          {orderedHoldIndices.map((holdIdx) => {
+            const hold = holds[holdIdx]!;
+            const { cx, cy, rx, ry } = getHoldSvgMetrics(hold, vw, vh);
             const sel = selectedHolds?.get(hold.id);
             const isRemoved = hold.status === 'removed';
             const isHighlighted = highlightHoldId === hold.id;
+            const canDragHold = draggableHoldId === hold.id && Boolean(onHoldMove);
 
             let stroke = 'rgba(226, 232, 240, 0.55)';
             let fill = 'rgba(15, 23, 42, 0.12)';
@@ -504,22 +633,52 @@ export function WallCanvas({
             return (
               <g
                 key={hold.id}
-                onClick={(e) => {
-                  if (onHoldClick) {
-                    e.stopPropagation();
-                    if (!consumeTapGuard()) return;
-                    onHoldClick(hold.id);
-                  }
+                onPointerDown={
+                  canDragHold
+                    ? (e) => {
+                        if (pointersRef.current.size > 0) return;
+                        draggingItemRef.current = {
+                          kind: 'hold',
+                          holdId: hold.id,
+                          pointerId: e.pointerId,
+                          startClient: { x: e.clientX, y: e.clientY },
+                          startCoords: { x: hold.x, y: hold.y },
+                          lastCoords: { x: hold.x, y: hold.y },
+                          moved: false,
+                        };
+                        try {
+                          wrapRef.current?.setPointerCapture?.(e.pointerId);
+                        } catch {
+                          // ignore synthetic pointers without capture support
+                        }
+                      }
+                    : undefined
+                }
+                style={{
+                  cursor: canDragHold ? 'grab' : onHoldClick ? 'pointer' : 'inherit',
+                  touchAction: canDragHold ? 'none' : undefined,
                 }}
-                style={{ cursor: onHoldClick ? 'pointer' : 'inherit' }}
               >
-                <ellipse
-                  cx={cx}
-                  cy={cy}
-                  rx={Math.max(rx * 1.45, 24)}
-                  ry={Math.max(ry * 1.45, 24)}
-                  fill="transparent"
-                />
+                {canDragHold && (
+                  <>
+                    <ellipse
+                      cx={cx}
+                      cy={cy}
+                      rx={Math.max(rx + 8, 18)}
+                      ry={Math.max(ry + 8, 18)}
+                      fill="transparent"
+                    />
+                    <ellipse
+                      cx={cx}
+                      cy={cy}
+                      rx={rx + 5}
+                      ry={ry + 5}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth={3}
+                    />
+                  </>
+                )}
                 {hasDoubleRing && (
                   <ellipse
                     cx={cx}
@@ -634,52 +793,55 @@ export function WallCanvas({
             );
           })}
 
-          {stagedHolds.map((hold, idx) => {
-            const cx = hold.x * vw;
-            const cy = hold.y * vh;
-            const r = Math.max(hold.radius * vw, 10);
-            const rx = hold.rx != null ? Math.max(hold.rx * vw, 9) : r;
-            const ry = hold.ry != null ? Math.max(hold.ry * vh, 9) : r;
-            const isActiveStaged = !hold.rejected && activeStagedIndex === idx;
+          {orderedStagedIndices.map((idx) => {
+            const hold = stagedHolds[idx]!;
+            const { cx, cy, rx, ry } = getHoldSvgMetrics(hold, vw, vh);
+            const isSelectedStaged = activeStagedIndex === idx;
+            const isActiveStaged = !hold.rejected && isSelectedStaged;
             const canDragStaged = isActiveStaged && Boolean(onActiveStagedMove);
             return (
               <g
                 key={`staged-${idx}`}
-                onPointerDown={(e) => {
-                  if (!canDragStaged || pointersRef.current.size > 0) return;
-                  draggingStagedRef.current = {
-                    index: idx,
-                    pointerId: e.pointerId,
-                    startClient: { x: e.clientX, y: e.clientY },
-                    startCoords: { x: hold.x, y: hold.y },
-                    moved: false,
-                  };
-                  try {
-                    wrapRef.current?.setPointerCapture?.(e.pointerId);
-                  } catch {
-                    // ignore synthetic pointers without capture support
-                  }
-                }}
-                onClick={(e) => {
-                  if (onStagedHoldClick) {
-                    e.stopPropagation();
-                    if (!consumeTapGuard()) return;
-                    onStagedHoldClick(idx);
-                  }
-                }}
+                onPointerDown={
+                  canDragStaged
+                    ? (e) => {
+                        if (pointersRef.current.size > 0) return;
+                        draggingItemRef.current = {
+                          kind: 'staged',
+                          index: idx,
+                          pointerId: e.pointerId,
+                          startClient: { x: e.clientX, y: e.clientY },
+                          startCoords: { x: hold.x, y: hold.y },
+                          lastCoords: { x: hold.x, y: hold.y },
+                          moved: false,
+                        };
+                        try {
+                          wrapRef.current?.setPointerCapture?.(e.pointerId);
+                        } catch {
+                          // ignore synthetic pointers without capture support
+                        }
+                      }
+                    : undefined
+                }
                 style={{
-                  cursor: canDragStaged ? 'grab' : onStagedHoldClick ? 'pointer' : 'inherit',
+                  cursor: canDragStaged
+                    ? 'grab'
+                    : onStagedHoldClick
+                      ? 'pointer'
+                      : 'inherit',
                   touchAction: canDragStaged ? 'none' : undefined,
                 }}
               >
-                <ellipse
-                  cx={cx}
-                  cy={cy}
-                  rx={Math.max(rx * 1.4, 22)}
-                  ry={Math.max(ry * 1.4, 22)}
-                  fill="transparent"
-                />
-                {isActiveStaged && (
+                {canDragStaged && (
+                  <ellipse
+                    cx={cx}
+                    cy={cy}
+                    rx={Math.max(rx + 8, 18)}
+                    ry={Math.max(ry + 8, 18)}
+                    fill="transparent"
+                  />
+                )}
+                {isSelectedStaged && (
                   <ellipse
                     cx={cx}
                     cy={cy}
