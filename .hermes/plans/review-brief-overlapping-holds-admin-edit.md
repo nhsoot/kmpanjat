@@ -1,6 +1,6 @@
 # Review Brief — Overlapping Holds, Smart Hit-Testing, Admin Calibration
 
-Status: **verified per-task, not reviewed**. Semua verifikasi dilakukan tanggal 2026-12-07 pada `/data/home/kmpanjat` (branch `main`).
+Status: **reviewed & fixed**. Semua verifikasi dilakukan tanggal 2026-12-07 pada `/data/home/kmpanjat` (branch `main`).
 
 Plan acuan: `.hermes/plans/2026-12-07_170000-overlapping-holds-admin-edit.md`
 
@@ -48,8 +48,10 @@ Plan acuan: `.hermes/plans/2026-12-07_170000-overlapping-holds-admin-edit.md`
 
 - Pinch-zoom dua jari nyata di Android (hanya emulasi viewport/touch CDP).
 - Auto-detect hold live ke endpoint detektor (Gemini) — tidak dipanggil saat verifikasi.
-- Jalur `409` (hold dipakai rute/attempt) lewat UI — hanya unit test backend.
-- Backend live pada `:3456` **belum di-restart**: proses `pid 14002` masih kode lama, sehingga `DELETE /api/holds/:holdId` di live masih 404 (`{"error":"Not found"}`), sementara `public/` sudah memuat bundle baru (`assets/index-DeA-EDjf.js`). **Tombol `Hapus Hold...` di UI live akan gagal sampai backend di-restart.**
+
+Catatan pasca-review (2026-12-07):
+- Bug drag saved-hold multi-frame (`handleSavedHoldMoveEnd` guard terhadap state lokal yang sudah di-update `onHoldMove`), mode `+ Tambah` menelan klik di dalam draft volume (`onStagedHoldClick`), klik-ulang draft tertolak di mode `Edit` (`includeRejectedStagedClicks`), kebocoran seleksi antar mode, dan auto-tutup konfirmasi `409` saat hapus hold terpakai sudah diperbaiki dan diverifikasi ulang di browser terisolasi (`:3497`) termasuk jalur `409` lewat UI.
+- Backend & frontend live (`:3456`) sudah menyajikan bundle terbaru (`assets/index-DbFTqSOK.js`) dan `DELETE /api/holds/:holdId` aktif (`401` tanpa login).
 
 ## Re-verify read-only
 

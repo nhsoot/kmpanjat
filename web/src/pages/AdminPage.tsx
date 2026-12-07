@@ -341,20 +341,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     );
   }
 
-  async function handleSavedHoldMoveEnd(
-    holdId: number,
-    coords: { x: number; y: number },
-    moved: boolean
-  ) {
-    if (!moved) return;
-    const target = snapshotHolds.find((h) => h.id === holdId);
-    if (!target) return;
-    if (
-      Math.abs(target.x - coords.x) < 0.0005 &&
-      Math.abs(target.y - coords.y) < 0.0005
-    ) {
-      return;
-    }
+  async function handleSavedHoldMoveEnd(holdId: number, coords: { x: number; y: number }) {
     setErrorMsg(null);
     try {
       const res = await api.patchHold(holdId, { x: coords.x, y: coords.y });
@@ -383,6 +370,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
       await onWallUpdated();
       setStatusMsg('Hold dihapus dari katalog.');
     } catch (err) {
+      setConfirmDeleteHoldId(null);
       setErrorMsg(err instanceof ApiError ? err.message : 'Gagal menghapus hold');
     } finally {
       setDeletingHold(false);
@@ -781,7 +769,10 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                 <button
                   type="button"
                   className={`chip ${toolMode === 'add' ? 'active' : ''}`}
-                  onClick={() => setToolMode('add')}
+                  onClick={() => {
+                    setToolMode('add');
+                    setSelectedHoldId(null);
+                  }}
                 >
                   + Tambah
                 </button>
@@ -796,7 +787,10 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                   <button
                     type="button"
                     className={`chip ${toolMode === 'reject' ? 'active' : ''}`}
-                    onClick={() => setToolMode('reject')}
+                    onClick={() => {
+                      setToolMode('reject');
+                      setSelectedHoldId(null);
+                    }}
                   >
                     Tolak Cepat
                   </button>
@@ -805,7 +799,10 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                   <button
                     type="button"
                     className={`chip ${toolMode === 'toggle' ? 'active' : ''}`}
-                    onClick={() => setToolMode('toggle')}
+                    onClick={() => {
+                      setToolMode('toggle');
+                      setActiveStagedIndex(null);
+                    }}
                   >
                     Toggle Dilepas
                   </button>
@@ -862,20 +859,24 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                 height={currentSnapshot.height}
                 holds={snapshotHolds}
                 stagedHolds={stagedHolds}
-                activeStagedIndex={activeStagedIndex}
+                activeStagedIndex={
+                  toolMode === 'add' || toolMode === 'edit' ? activeStagedIndex : null
+                }
                 onActiveStagedMove={
-                  (toolMode === 'add' || toolMode === 'edit') && !selectedStagedDraft?.rejected
-                    ? handleActiveStagedMove
-                    : undefined
+                  toolMode === 'add' || toolMode === 'edit' ? handleActiveStagedMove : undefined
                 }
                 highlightHoldId={selectedHoldId}
                 onBackgroundClick={toolMode === 'add' ? handleCanvasBackgroundClick : undefined}
-                onHoldClick={toolMode === 'add' ? undefined : handleHoldClick}
-                onStagedHoldClick={handleStagedHoldClick}
+                onHoldClick={
+                  toolMode === 'edit' || toolMode === 'toggle' ? handleHoldClick : undefined
+                }
+                onStagedHoldClick={
+                  toolMode === 'edit' || toolMode === 'reject' ? handleStagedHoldClick : undefined
+                }
                 draggableHoldId={toolMode === 'edit' ? selectedHoldId : null}
-                onHoldMove={handleSavedHoldMove}
-                onHoldMoveEnd={handleSavedHoldMoveEnd}
-                includeRejectedStagedClicks={toolMode === 'reject'}
+                onHoldMove={toolMode === 'edit' ? handleSavedHoldMove : undefined}
+                onHoldMoveEnd={toolMode === 'edit' ? handleSavedHoldMoveEnd : undefined}
+                includeRejectedStagedClicks={toolMode === 'edit' || toolMode === 'reject'}
                 onSwipePanel={
                   activeSnapshots.length > 1
                     ? (dir) => {
@@ -938,28 +939,28 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                       x {selectedStagedDraft.x.toFixed(3)} · y {selectedStagedDraft.y.toFixed(3)}
                     </span>
                   </div>
-                  <label className="stack" style={{ gap: 4 }}>
-                    <span className="muted tabular-nums">
-                      Ukuran Draft ({selectedStagedDraft.radius.toFixed(3)})
-                    </span>
-                    <input
-                      type="range"
-                      min={0.01}
-                      max={0.14}
-                      step={0.002}
-                      value={selectedStagedDraft.radius}
-                      onChange={(e) => handleRadiusSliderChange(Number(e.target.value))}
-                    />
-                  </label>
+                  {!selectedStagedDraft.rejected && (
+                    <label className="stack" style={{ gap: 4 }}>
+                      <span className="muted tabular-nums">
+                        Ukuran Draft ({selectedStagedDraft.radius.toFixed(3)})
+                      </span>
+                      <input
+                        type="range"
+                        min={0.01}
+                        max={0.14}
+                        step={0.002}
+                        value={selectedStagedDraft.radius}
+                        onChange={(e) => handleRadiusSliderChange(Number(e.target.value))}
+                      />
+                    </label>
+                  )}
                   <div className="row-wrap">
                     <button
                       type="button"
                       className="btn btn-sm"
                       onClick={() => {
                         const idx = activeStagedIndex!;
-                        setStagedHolds((prev) =>
-                          prev.map((h, i) => (i === idx ? { ...h, rejected: !h.rejected } : h))
-                        );
+                        setStagedHolds((prev) => toggleRejected(prev, idx));
                       }}
                     >
                       {selectedStagedDraft.rejected ? 'Pulihkan Draft' : 'Tolak Draft'}
@@ -1066,8 +1067,8 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                     </button>
                   </div>
                   <span className="muted tabular-nums" style={{ fontSize: 12 }}>
-                    x {selectedHold.x.toFixed(4)} · y {selectedHold.y.toFixed(4)} — drag hold di
-                    kanvas untuk memindahkan
+                    x {selectedHold.x.toFixed(4)} · y {selectedHold.y.toFixed(4)}
+                    {toolMode === 'edit' ? ' — drag hold di kanvas untuk memindahkan' : ''}
                   </span>
                   <label className="stack" style={{ gap: 4 }}>
                     <span className="muted">Ukuran Hold Terpilih ({pendingRadius.toFixed(3)})</span>
