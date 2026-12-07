@@ -870,7 +870,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                 }
                 highlightHoldId={selectedHoldId}
                 onBackgroundClick={toolMode === 'add' ? handleCanvasBackgroundClick : undefined}
-                onHoldClick={handleHoldClick}
+                onHoldClick={toolMode === 'add' ? undefined : handleHoldClick}
                 onStagedHoldClick={handleStagedHoldClick}
                 draggableHoldId={toolMode === 'edit' ? selectedHoldId : null}
                 onHoldMove={handleSavedHoldMove}
