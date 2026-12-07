@@ -160,15 +160,28 @@ export function parseAndFilterDetections(
   const distNorm = (a: { x: number; y: number }, b: { x: number; y: number }) =>
     Math.hypot(a.x - b.x, (a.y - b.y) * aspect);
 
-  // Deduplicate overlapping/nested candidates (keep first / larger priority)
+  // Deduplicate overlapping candidates of similar size, while preserving small holds
+  // mounted on or tucked beneath a much larger volume (area ratio < 0.35).
   const deduped: DetectedHoldCandidate[] = [];
   for (const cand of rawCandidates) {
+    const candArea = cand.rx * cand.ry;
     const overlapsCandidate = deduped.some((kept) => {
+      const keptArea = kept.rx * kept.ry;
+      const maxArea = Math.max(candArea, keptArea);
+      const minArea = Math.min(candArea, keptArea);
+      const areaRatio = maxArea > 0 ? minArea / maxArea : 1;
+
+      if (areaRatio < 0.35) {
+        return false;
+      }
+
       if (distNorm(cand, kept) < Math.max(cand.radius, kept.radius) * 0.78) {
         return true;
       }
+      const larger = keptArea >= candArea ? kept : cand;
+      const smaller = keptArea >= candArea ? cand : kept;
       const normEllipseDist =
-        ((cand.x - kept.x) / kept.rx) ** 2 + ((cand.y - kept.y) / kept.ry) ** 2;
+        ((smaller.x - larger.x) / larger.rx) ** 2 + ((smaller.y - larger.y) / larger.ry) ** 2;
       return normEllipseDist < 0.85;
     });
     if (!overlapsCandidate) {
@@ -180,9 +193,15 @@ export function parseAndFilterDetections(
   let skippedExisting = 0;
   const candidates: DetectedHoldCandidate[] = [];
   for (const cand of deduped) {
-    const matchesExisting = existingHolds.some(
-      (ex) => distNorm(cand, ex) < Math.max(cand.radius, ex.radius) * 0.65
-    );
+    const matchesExisting = existingHolds.some((ex) => {
+      const minR = Math.min(cand.radius, ex.radius);
+      const maxR = Math.max(cand.radius, ex.radius);
+      const dist = distNorm(cand, ex);
+      if (maxR > 0 && minR / maxR < 0.55) {
+        return dist < minR * 0.5;
+      }
+      return dist < maxR * 0.65;
+    });
     if (matchesExisting) {
       skippedExisting += 1;
     } else {

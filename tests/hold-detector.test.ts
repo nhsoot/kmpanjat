@@ -63,6 +63,28 @@ describe('hold auto-detection parser and route', () => {
     expect(holds.length).toBe(2);
   });
 
+  it('keeps a small hold nested inside or under a large volume instead of deduplicating it away', () => {
+    const raw = JSON.stringify([
+      { box_2d: [200, 200, 460, 460] }, // large red volume (260x260)
+      { box_2d: [410, 300, 446, 336] }, // small yellow hold tucked under bottom edge (36x36)
+      { box_2d: [206, 204, 456, 458] }, // near-identical duplicate of large volume -> dropped
+    ]);
+    const { candidates } = parseAndFilterDetections(raw, 1000, 1500);
+    expect(candidates).toHaveLength(2);
+    expect(candidates.some((c) => c.x > 0.3 && c.x < 0.34 && c.y > 0.41 && c.y < 0.45)).toBe(true);
+  });
+
+  it('does not skip a small detected hold just because a large existing volume covers its vicinity', () => {
+    const raw = JSON.stringify([
+      { box_2d: [410, 300, 446, 336] }, // small hold at (0.318, 0.428), radius ~0.019
+    ]);
+    const { candidates, skippedExisting } = parseAndFilterDetections(raw, 1000, 1000, [
+      { x: 0.33, y: 0.38, radius: 0.08 }, // existing large volume nearby
+    ]);
+    expect(skippedExisting).toBe(0);
+    expect(candidates).toHaveLength(1);
+  });
+
   describe('POST /api/snapshots/:snapshotId/detect-holds', () => {
     let db: DatabaseSync;
     let tmpDir: string;
