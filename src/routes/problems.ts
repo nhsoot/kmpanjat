@@ -884,6 +884,13 @@ export function createProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
       return c.json({ error: 'ID jalur tidak valid' }, 400);
     }
 
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Body JSON tidak valid' }, 400);
+    }
+
     const existing = db
       .prepare(
         'SELECT id, wall_id, snapshot_id, setter_id, grade_id, name, description, mode, status FROM problems WHERE id = ?'
@@ -909,13 +916,6 @@ export function createProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
     const user = c.get('user')!;
     if (existing.setter_id !== user.id && user.role !== 'admin') {
       return c.json({ error: 'Hanya pembuat jalur atau admin yang bisa mengubah jalur ini' }, 403);
-    }
-
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: 'Body JSON tidak valid' }, 400);
     }
 
     const parsed = patchProblemSchema.safeParse(body);
@@ -1017,15 +1017,31 @@ export function createProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
           db.prepare('UPDATE problem_holds SET step_order = NULL WHERE problem_id = ?').run(id);
         }
 
+        const txExisting = db
+          .prepare(
+            'SELECT name, description, grade_id, status, snapshot_id FROM problems WHERE id = ?'
+          )
+          .get(id) as
+          | {
+              name: string;
+              description: string;
+              grade_id: number;
+              status: 'active' | 'archived';
+              snapshot_id: number;
+            }
+          | undefined;
+        const base = txExisting ?? existing;
+        const finalSnapshotId = parsed.data.holds !== undefined ? targetSnapshotId : base.snapshot_id;
+
         db.prepare(
           'UPDATE problems SET name = ?, description = ?, grade_id = ?, status = ?, mode = ?, snapshot_id = ? WHERE id = ?'
         ).run(
-          parsed.data.name ?? existing.name,
-          parsed.data.description ?? existing.description,
-          parsed.data.grade_id ?? existing.grade_id,
-          parsed.data.status ?? existing.status,
+          parsed.data.name ?? base.name,
+          parsed.data.description ?? base.description,
+          parsed.data.grade_id ?? base.grade_id,
+          parsed.data.status ?? base.status,
           nextMode,
-          targetSnapshotId,
+          finalSnapshotId,
           id
         );
 

@@ -813,4 +813,42 @@ describe('problems CRUD, mode addon, partial-reset, and remix', () => {
     expect(byAdmin.status).toBe(200);
     expect(((await byAdmin.json()) as { problem: { holds: unknown[] } }).problem.holds).toHaveLength(3);
   });
+
+  it('preserves independent fields under concurrent PATCH requests without lost update', async () => {
+    const createRes = await app.request('/api/walls/xwasi/problems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        name: 'OrigName',
+        description: 'OrigDesc',
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const probId = ((await createRes.json()) as { problem: { id: number } }).problem.id;
+
+    const [res1, res2] = await Promise.all([
+      app.request(`/api/problems/${probId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+        body: JSON.stringify({ name: 'ConcurrentName' }),
+      }),
+      app.request(`/api/problems/${probId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+        body: JSON.stringify({ description: 'ConcurrentDesc' }),
+      }),
+    ]);
+    expect(res1.status).toBe(200);
+    expect(res2.status).toBe(200);
+
+    const detail = (await (await app.request(`/api/problems/${probId}`)).json()) as {
+      problem: { name: string; description: string };
+    };
+    expect(detail.problem.name).toBe('ConcurrentName');
+    expect(detail.problem.description).toBe('ConcurrentDesc');
+  });
 });
