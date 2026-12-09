@@ -12,6 +12,7 @@ import { createWallRoutes } from '../src/routes/walls.js';
 import { createSnapshotHoldsRoutes, createHoldRoutes } from '../src/routes/holds.js';
 import { createWallGradeRoutes, createGradeRoutes } from '../src/routes/grades.js';
 import { createWallProblemRoutes, createProblemRoutes } from '../src/routes/problems.js';
+import { createProblemAttemptsRoutes } from '../src/routes/attempts.js';
 
 describe('problems CRUD, mode addon, partial-reset, and remix', () => {
   let db: DatabaseSync;
@@ -36,6 +37,7 @@ describe('problems CRUD, mode addon, partial-reset, and remix', () => {
     app.route('/api/holds', createHoldRoutes(db));
     app.route('/api/grades', createGradeRoutes(db));
     app.route('/api/problems', createProblemRoutes(db));
+    app.route('/api/problems', createProblemAttemptsRoutes(db));
 
     const adminLogin = await app.request('/api/auth/login', {
       method: 'POST',
@@ -538,5 +540,277 @@ describe('problems CRUD, mode addon, partial-reset, and remix', () => {
     };
     expect(detail.problem.is_snapshot_outdated).toBe(true);
     expect(detail.problem.missing_hold_count).toBe(0);
+  });
+
+  it('allows setter to edit metadata, mode, and holds before any send/flash and exposes holds_locked=false', async () => {
+    const gradesRes = await app.request('/api/walls/xwasi/grades');
+    const grades = ((await gradesRes.json()) as { grades: Array<{ id: number; label: string }> }).grades;
+    const pedes = grades.find((g) => g.label === 'Pedes') ?? grades[grades.length - 1]!;
+
+    const createRes = await app.request('/api/walls/xwasi/problems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        name: 'Draft Awal',
+        description: 'Beta awal',
+        mode: 'normal',
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[1], role: 'hand' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = ((await createRes.json()) as { problem: { id: number; holds_locked: boolean } }).problem;
+    expect(created.holds_locked).toBe(false);
+
+    const patchRes = await app.request(`/api/problems/${created.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        name: 'Jalur Revisi',
+        description: 'Beta baru setelah cek',
+        grade_id: pedes.id,
+        mode: 'addon',
+        holds: [
+          { hold_id: holdIds[0], role: 'start', step_order: 1 },
+          { hold_id: holdIds[2], role: 'foot', step_order: 2 },
+          { hold_id: holdIds[3], role: 'top', step_order: 3 },
+        ],
+      }),
+    });
+    expect(patchRes.status).toBe(200);
+    const updated = (await patchRes.json()) as {
+      problem: {
+        name: string;
+        description: string;
+        mode: string;
+        holds_locked: boolean;
+        grade: { id: number };
+        holds: Array<{ hold_id: number; role: string; step_order: number | null }>;
+      };
+    };
+    expect(updated.problem.name).toBe('Jalur Revisi');
+    expect(updated.problem.description).toBe('Beta baru setelah cek');
+    expect(updated.problem.grade.id).toBe(pedes.id);
+    expect(updated.problem.mode).toBe('addon');
+    expect(updated.problem.holds_locked).toBe(false);
+    expect(updated.problem.holds.map((h) => [h.hold_id, h.role, h.step_order])).toEqual([
+      [holdIds[0], 'start', 1],
+      [holdIds[2], 'foot', 2],
+      [holdIds[3], 'top', 3],
+    ]);
+  });
+
+  it('allows hold edit when only try attempts exist and clears only orphaned fell_hold_id', async () => {
+    const createRes = await app.request('/api/walls/xwasi/problems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        name: 'Forerunning Route',
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[1], role: 'hand' },
+          { hold_id: holdIds[2], role: 'hand' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    const probId = ((await createRes.json()) as { problem: { id: number } }).problem.id;
+
+    // Two try attempts: one falls on holdIds[1] (will be removed), one falls on holdIds[2] (will remain)
+    const try1 = await app.request(`/api/problems/${probId}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberBToken}` },
+      body: JSON.stringify({ outcome: 'try', fell_hold_id: holdIds[1], note: 'jatuh di hold 1' }),
+    });
+    expect(try1.status).toBe(201);
+    const try2 = await app.request(`/api/problems/${probId}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberBToken}` },
+      body: JSON.stringify({ outcome: 'try', fell_hold_id: holdIds[2], note: 'jatuh di hold 2' }),
+    });
+    expect(try2.status).toBe(201);
+
+    const patchRes = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[2], role: 'hand' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(patchRes.status).toBe(200);
+
+    const rows = db
+      .prepare('SELECT note, fell_hold_id FROM attempts WHERE problem_id = ? ORDER BY id ASC')
+      .all(probId) as Array<{ note: string; fell_hold_id: number | null }>;
+    expect(rows).toEqual([
+      { note: 'jatuh di hold 1', fell_hold_id: null },
+      { note: 'jatuh di hold 2', fell_hold_id: holdIds[2] },
+    ]);
+  });
+
+  it('locks holds and mode changes with 409 after a send/flash while still allowing metadata edits', async () => {
+    const createRes = await app.request('/api/walls/xwasi/problems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        name: 'Sudah Disend',
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    const probId = ((await createRes.json()) as { problem: { id: number } }).problem.id;
+
+    const flashRes = await app.request(`/api/problems/${probId}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberBToken}` },
+      body: JSON.stringify({ outcome: 'flash' }),
+    });
+    expect(flashRes.status).toBe(201);
+
+    const detailRes = await app.request(`/api/problems/${probId}`);
+    expect(((await detailRes.json()) as { problem: { holds_locked: boolean } }).problem.holds_locked).toBe(true);
+
+    // Changing holds must be rejected with 409
+    const lockedHolds = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[1], role: 'hand' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(lockedHolds.status).toBe(409);
+
+    // Changing mode must also be rejected with 409
+    const lockedMode = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({ mode: 'addon' }),
+    });
+    expect(lockedMode.status).toBe(409);
+
+    // Metadata-only edit must still succeed with 200
+    const metaOk = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({ name: 'Sudah Disend (Typo Fix)', description: 'Beta baru' }),
+    });
+    expect(metaOk.status).toBe(200);
+    const metaBody = (await metaOk.json()) as { problem: { name: string; description: string; holds_locked: boolean } };
+    expect(metaBody.problem.name).toBe('Sudah Disend (Typo Fix)');
+    expect(metaBody.problem.description).toBe('Beta baru');
+    expect(metaBody.problem.holds_locked).toBe(true);
+  });
+
+  it('rejects switching mode to addon without holds payload (400) and recomputes snapshot_id on cross-panel edit', async () => {
+    // Create a second active panel snapshot with a hold
+    const png = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 30, g: 40, b: 50 } },
+    }).png().toBuffer();
+    const form = new FormData();
+    form.append('image', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'papan2.png');
+    form.append('panel_label', 'Papan 2');
+    form.append('panel_order', '2');
+    const snapRes = await app.request('/api/walls/xwasi/snapshots', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: form,
+    });
+    const snap2Id = ((await snapRes.json()) as { snapshot: { id: number } }).snapshot.id;
+    const h2Res = await app.request(`/api/snapshots/${snap2Id}/holds`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ holds: [{ x: 0.4, y: 0.6, radius: 0.04 }] }),
+    });
+    const holdOnSnap2 = ((await h2Res.json()) as { holds: Array<{ id: number }> }).holds[0]!.id;
+
+    const createRes = await app.request('/api/walls/xwasi/problems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        name: 'Switch Panel',
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    const probId = ((await createRes.json()) as { problem: { id: number } }).problem.id;
+
+    const badAddon = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({ mode: 'addon' }),
+    });
+    expect(badAddon.status).toBe(400);
+
+    // Move start hold to Papan 2 -> primary snapshot_id must update to snap2Id
+    const moved = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        holds: [
+          { hold_id: holdOnSnap2, role: 'start' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(moved.status).toBe(200);
+    const movedBody = (await moved.json()) as { problem: { snapshot_id: number } };
+    expect(movedBody.problem.snapshot_id).toBe(snap2Id);
+  });
+
+  it('rejects non-setter edit of holds with 403 and allows admin edit before send', async () => {
+    const createRes = await app.request('/api/walls/xwasi/problems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        name: 'Admin Editable',
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    const probId = ((await createRes.json()) as { problem: { id: number } }).problem.id;
+
+    const forbidden = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberBToken}` },
+      body: JSON.stringify({
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[1], role: 'hand' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(forbidden.status).toBe(403);
+
+    const byAdmin = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[1], role: 'hand' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(byAdmin.status).toBe(200);
+    expect(((await byAdmin.json()) as { problem: { holds: unknown[] } }).problem.holds).toHaveLength(3);
   });
 });

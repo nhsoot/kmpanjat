@@ -39,6 +39,8 @@ const patchProblemSchema = z
       .optional(),
     grade_id: z.number().int().positive().optional(),
     status: z.enum(['active', 'archived']).optional(),
+    mode: z.enum(['normal', 'addon']).optional(),
+    holds: z.array(problemHoldInputSchema).min(2, 'Minimal 2 hold untuk membuat jalur').max(100).optional(),
   })
   .refine((val) => Object.keys(val).length > 0, 'Minimal 1 field untuk diperbarui');
 
@@ -73,6 +75,72 @@ interface ProblemRow {
   fa_user_id?: number | null;
   fa_nickname?: string | null;
   fa_created_at?: string | null;
+}
+
+type ProblemHoldInput = z.infer<typeof problemHoldInputSchema>;
+
+function validateProblemHolds(
+  db: DatabaseSync,
+  wallId: number,
+  mode: 'normal' | 'addon',
+  holds: ProblemHoldInput[],
+  explicitSnapshotId?: number
+): { ok: true; targetSnapshotId: number } | { ok: false; error: string } {
+  const holdIds = holds.map((h) => h.hold_id);
+  if (new Set(holdIds).size !== holdIds.length) {
+    return { ok: false, error: 'Hold duplikat dalam satu jalur tidak diizinkan' };
+  }
+
+  const hasStart = holds.some((h) => h.role === 'start');
+  const hasTop = holds.some((h) => h.role === 'top');
+  if (!hasStart || !hasTop) {
+    return { ok: false, error: 'Jalur wajib memiliki minimal 1 hold Start dan 1 hold Top' };
+  }
+
+  if (mode === 'addon') {
+    const steps = holds.map((h) => h.step_order);
+    if (steps.some((s) => typeof s !== 'number' || !Number.isInteger(s) || s < 1)) {
+      return { ok: false, error: 'Mode Add-On wajib menyertakan step_order >= 1 di setiap hold' };
+    }
+    if (new Set(steps).size !== steps.length) {
+      return { ok: false, error: 'step_order pada Mode Add-On harus unik' };
+    }
+  }
+
+  const placeholders = holdIds.map(() => '?').join(', ');
+  const foundHolds = db
+    .prepare(
+      `SELECT wh.id, wh.status, wh.snapshot_id, ws.wall_id, ws.is_active
+       FROM wall_holds wh
+       JOIN wall_snapshots ws ON ws.id = wh.snapshot_id
+       WHERE wh.id IN (${placeholders})`
+    )
+    .all(...holdIds) as Array<{
+    id: number;
+    status: string;
+    snapshot_id: number;
+    wall_id: number;
+    is_active: number;
+  }>;
+
+  if (foundHolds.length !== holdIds.length || foundHolds.some((h) => h.wall_id !== wallId)) {
+    return { ok: false, error: 'Ada hold yang bukan milik snapshot ini atau tidak ditemukan' };
+  }
+  if (explicitSnapshotId !== undefined) {
+    if (foundHolds.some((h) => h.snapshot_id !== explicitSnapshotId)) {
+      return { ok: false, error: 'Ada hold yang bukan milik snapshot ini atau tidak ditemukan' };
+    }
+  } else if (foundHolds.some((h) => h.is_active !== 1)) {
+    return { ok: false, error: 'Ada hold dari foto papan yang sudah tidak aktif atau tidak ditemukan' };
+  }
+  if (foundHolds.some((h) => h.status === 'removed')) {
+    return { ok: false, error: 'Tidak bisa memakai hold yang sudah dilepas' };
+  }
+
+  const holdById = new Map(foundHolds.map((h) => [h.id, h]));
+  const firstStartInput = holds.find((h) => h.role === 'start') ?? holds[0]!;
+  const targetSnapshotId = explicitSnapshotId ?? holdById.get(firstStartInput.hold_id)!.snapshot_id;
+  return { ok: true, targetSnapshotId };
 }
 
 function getFaUser(
@@ -303,6 +371,7 @@ export function getProblemDetail(db: DatabaseSync, problemId: number, currentUse
     missing_hold_count: row.missing_hold_count,
     is_snapshot_outdated: snapshots.some((s) => !s.is_active) || row.outdated_snapshot_count > 0,
     send_count: row.send_count,
+    holds_locked: row.send_count > 0,
     try_count: row.try_count,
     fa_user: faUser,
     my_attempts: myAttempts,
@@ -707,66 +776,11 @@ export function createWallProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
       }
     }
 
-    const holdIds = data.holds.map((h) => h.hold_id);
-    if (new Set(holdIds).size !== holdIds.length) {
-      return c.json({ error: 'Hold duplikat dalam satu jalur tidak diizinkan' }, 400);
+    const holdCheck = validateProblemHolds(db, wall.id, data.mode, data.holds, data.snapshot_id);
+    if (!holdCheck.ok) {
+      return c.json({ error: holdCheck.error }, 400);
     }
-
-    const hasStart = data.holds.some((h) => h.role === 'start');
-    const hasTop = data.holds.some((h) => h.role === 'top');
-    if (!hasStart || !hasTop) {
-      return c.json({ error: 'Jalur wajib memiliki minimal 1 hold Start dan 1 hold Top' }, 400);
-    }
-
-    if (data.mode === 'addon') {
-      const steps = data.holds.map((h) => h.step_order);
-      if (steps.some((s) => typeof s !== 'number' || !Number.isInteger(s) || s < 1)) {
-        return c.json({ error: 'Mode Add-On wajib menyertakan step_order >= 1 di setiap hold' }, 400);
-      }
-      if (new Set(steps).size !== steps.length) {
-        return c.json({ error: 'step_order pada Mode Add-On harus unik' }, 400);
-      }
-    }
-
-    const placeholders = holdIds.map(() => '?').join(', ');
-    const foundHolds = db
-      .prepare(
-        `SELECT wh.id, wh.status, wh.snapshot_id, ws.wall_id, ws.is_active
-         FROM wall_holds wh
-         JOIN wall_snapshots ws ON ws.id = wh.snapshot_id
-         WHERE wh.id IN (${placeholders})`
-      )
-      .all(...holdIds) as Array<{
-      id: number;
-      status: string;
-      snapshot_id: number;
-      wall_id: number;
-      is_active: number;
-    }>;
-
-    if (foundHolds.length !== holdIds.length || foundHolds.some((h) => h.wall_id !== wall.id)) {
-      return c.json({ error: 'Ada hold yang bukan milik snapshot ini atau tidak ditemukan' }, 400);
-    }
-    if (data.snapshot_id !== undefined) {
-      if (foundHolds.some((h) => h.snapshot_id !== data.snapshot_id)) {
-        return c.json({ error: 'Ada hold yang bukan milik snapshot ini atau tidak ditemukan' }, 400);
-      }
-    } else {
-      if (foundHolds.some((h) => h.is_active !== 1)) {
-        return c.json(
-          { error: 'Ada hold dari foto papan yang sudah tidak aktif atau tidak ditemukan' },
-          400
-        );
-      }
-    }
-    if (foundHolds.some((h) => h.status === 'removed')) {
-      return c.json({ error: 'Tidak bisa memakai hold yang sudah dilepas' }, 400);
-    }
-
-    const holdById = new Map(foundHolds.map((h) => [h.id, h]));
-    const firstStartInput = data.holds.find((h) => h.role === 'start') ?? data.holds[0]!;
-    const targetSnapshotId =
-      data.snapshot_id ?? holdById.get(firstStartInput.hold_id)!.snapshot_id;
+    const targetSnapshotId = holdCheck.targetSnapshotId;
 
     let newProblemId: number;
     try {
@@ -871,15 +885,19 @@ export function createProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
     }
 
     const existing = db
-      .prepare('SELECT id, wall_id, setter_id, grade_id, name, description, status FROM problems WHERE id = ?')
+      .prepare(
+        'SELECT id, wall_id, snapshot_id, setter_id, grade_id, name, description, mode, status FROM problems WHERE id = ?'
+      )
       .get(id) as
       | {
           id: number;
           wall_id: number;
+          snapshot_id: number;
           setter_id: number;
           grade_id: number;
           name: string;
           description: string;
+          mode: 'normal' | 'addon';
           status: 'active' | 'archived';
         }
       | undefined;
@@ -914,15 +932,123 @@ export function createProblemRoutes(db: DatabaseSync): Hono<AppEnv> {
       }
     }
 
-    db.prepare(
-      'UPDATE problems SET name = ?, description = ?, grade_id = ?, status = ? WHERE id = ?'
-    ).run(
-      parsed.data.name ?? existing.name,
-      parsed.data.description ?? existing.description,
-      parsed.data.grade_id ?? existing.grade_id,
-      parsed.data.status ?? existing.status,
-      id
-    );
+    const nextMode = parsed.data.mode ?? existing.mode;
+    const isChangingStructure =
+      parsed.data.holds !== undefined || (parsed.data.mode !== undefined && parsed.data.mode !== existing.mode);
+
+    if (!isChangingStructure) {
+      db.prepare(
+        'UPDATE problems SET name = ?, description = ?, grade_id = ?, status = ? WHERE id = ?'
+      ).run(
+        parsed.data.name ?? existing.name,
+        parsed.data.description ?? existing.description,
+        parsed.data.grade_id ?? existing.grade_id,
+        parsed.data.status ?? existing.status,
+        id
+      );
+
+      const problem = getProblemDetail(db, id, user.id);
+      return c.json({ problem }, 200);
+    }
+
+    const lockCheck = db
+      .prepare("SELECT 1 AS hit FROM attempts WHERE problem_id = ? AND outcome IN ('send', 'flash') LIMIT 1")
+      .get(id);
+    if (lockCheck) {
+      return c.json(
+        {
+          error:
+            'Hold dan mode jalur terkunci karena sudah pernah di-send/flash. Gunakan Remix untuk membuat versi baru.',
+        },
+        409
+      );
+    }
+
+    if (nextMode === 'addon' && parsed.data.holds === undefined) {
+      return c.json(
+        { error: 'Mengubah mode ke Add-On wajib menyertakan daftar hold dengan step_order' },
+        400
+      );
+    }
+
+    let targetSnapshotId = existing.snapshot_id;
+    if (parsed.data.holds !== undefined) {
+      const holdCheck = validateProblemHolds(db, existing.wall_id, nextMode, parsed.data.holds);
+      if (!holdCheck.ok) {
+        return c.json({ error: holdCheck.error }, 400);
+      }
+      targetSnapshotId = holdCheck.targetSnapshotId;
+    }
+
+    let lockedInTx = false;
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const txLock = db
+        .prepare("SELECT 1 AS hit FROM attempts WHERE problem_id = ? AND outcome IN ('send', 'flash') LIMIT 1")
+        .get(id);
+      if (txLock) {
+        db.exec('ROLLBACK');
+        lockedInTx = true;
+      } else {
+        if (parsed.data.holds !== undefined) {
+          const newHoldIds = parsed.data.holds.map((h) => h.hold_id);
+          const placeholders = newHoldIds.map(() => '?').join(', ');
+          db.prepare(
+            `UPDATE attempts
+             SET fell_hold_id = NULL
+             WHERE problem_id = ?
+               AND fell_hold_id IS NOT NULL
+               AND fell_hold_id NOT IN (${placeholders})`
+          ).run(id, ...newHoldIds);
+
+          db.prepare('DELETE FROM problem_holds WHERE problem_id = ?').run(id);
+          const insertPH = db.prepare(
+            'INSERT INTO problem_holds (problem_id, hold_id, role, step_order) VALUES (?, ?, ?, ?)'
+          );
+          for (const h of parsed.data.holds) {
+            insertPH.run(
+              id,
+              h.hold_id,
+              h.role,
+              nextMode === 'addon' ? (h.step_order ?? null) : null
+            );
+          }
+        } else if (nextMode === 'normal') {
+          db.prepare('UPDATE problem_holds SET step_order = NULL WHERE problem_id = ?').run(id);
+        }
+
+        db.prepare(
+          'UPDATE problems SET name = ?, description = ?, grade_id = ?, status = ?, mode = ?, snapshot_id = ? WHERE id = ?'
+        ).run(
+          parsed.data.name ?? existing.name,
+          parsed.data.description ?? existing.description,
+          parsed.data.grade_id ?? existing.grade_id,
+          parsed.data.status ?? existing.status,
+          nextMode,
+          targetSnapshotId,
+          id
+        );
+
+        db.exec('COMMIT');
+      }
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      throw err;
+    }
+
+    if (lockedInTx) {
+      return c.json(
+        {
+          error:
+            'Hold dan mode jalur terkunci karena sudah pernah di-send/flash. Gunakan Remix untuk membuat versi baru.',
+        },
+        409
+      );
+    }
 
     const problem = getProblemDetail(db, id, user.id);
     return c.json({ problem }, 200);
