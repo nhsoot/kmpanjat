@@ -220,23 +220,21 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   }
 
   async function confirmAndArchive() {
-    setArchiving(true);
-    try {
-      await toggleArchive();
-      setConfirmArchive(false);
-    } finally {
-      setArchiving(false);
-    }
+    await toggleArchive();
+    setConfirmArchive(false);
   }
 
   async function toggleArchive() {
-    if (!problem) return;
+    if (!problem || archiving) return;
     const nextStatus = problem.status === 'active' ? 'archived' : 'active';
+    setArchiving(true);
     try {
       await api.patchProblem(problem.id, { status: nextStatus });
       await loadProblem();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal ubah status jalur');
+    } finally {
+      setArchiving(false);
     }
   }
 
