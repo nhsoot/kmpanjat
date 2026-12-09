@@ -2,7 +2,7 @@
 
 Tanggal: 2026-12-09 · Branch: `main` · Plan: `.hermes/plans/2026-12-09_065517-edit-problem.md`
 
-Status: **reviewed & fixed** (menunggu restart server live `:3456`). Review independen atas `310c2eb..5ebbedd` menemukan 1 bug P2 pada T5 (navigasi SPA `problemId` A → B antar panel) dan 1 perbaikan minor P3 urutan PRAGMA; keduanya sudah diperbaiki di `f273a27` dan diverifikasi ulang (`npm test`, `npm run build`, browser `375x812` pada salinan DB scratch).
+Status: **reviewed, fixed, & live synced**. Review independen atas `310c2eb..5ebbedd` menemukan 1 bug P2 pada T5 (navigasi SPA `problemId` A → B antar panel) dan 1 perbaikan minor P3 urutan PRAGMA; keduanya diperbaiki di `f273a27`, diverifikasi ulang (`npm test`, `npm run build`, browser `375x812` pada salinan DB scratch), dan live server `:3456` sudah di-restart.
 
 ## Commit
 
@@ -55,7 +55,7 @@ Status: **reviewed & fixed** (menunggu restart server live `:3456`). Review inde
 
 ## Status Live Server & Batasan
 
-- **Live server `:3456` masih dalam kondisi mixed state (belum di-restart):** `npm run build` sudah memperbarui `dist/` dan frontend statis di `public/` (`public/assets/index-CnvYcuHE.js`), sedangkan proses Node backend di `:3456` (PID `23739`, sejak `08:20 UTC`) masih menjalankan kode sebelum T2, T6, & `f273a27`. Jalankan `sudo hermes-vps-ctl restart-kmpanjat` untuk menyinkronkan backend & frontend live.
+- **Live server `:3456` sudah di-restart & sinkron** (2026-12-09 10:45 UTC, `sudo hermes-vps-ctl restart-kmpanjat`, PID `15273`). Verifikasi pasca-restart: `/api/health` → `200` (`{"ok":true,"db":true,"wall_count":1}`), bundle live `assets/index-CnvYcuHE.js`, `GET /api/problems/1` → `holds_locked: true`, `PATCH /api/problems/1` tanpa auth → `401`.
 - Belum diuji di browser: alur admin (bukan setter), tampilan 403 untuk non-setter, edit pada jalur `archived`, pindah Start antar panel lewat UI, serta klik tombol `Aktifkan Lagi` dengan throttling network.
 
 ## Re-verify read-only
