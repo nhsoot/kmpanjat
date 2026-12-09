@@ -20,13 +20,16 @@ interface AdminPageProps {
   onOpenAuth: () => void;
 }
 
+type EditingSnapshotDraft = Omit<WallSnapshot, 'panel_order'> & { panel_order: string };
+type EditingGradeDraft = Omit<Grade, 'rank_order'> & { rank_order: string };
+
 export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPageProps) {
   const [note, setNote] = useState('');
   const [panelLabel, setPanelLabel] = useState('Papan 1');
-  const [panelOrder, setPanelOrder] = useState<number>(1);
+  const [panelOrder, setPanelOrder] = useState('1');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [editingSnap, setEditingSnap] = useState<WallSnapshot | null>(null);
+  const [editingSnap, setEditingSnap] = useState<EditingSnapshotDraft | null>(null);
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<number | null>(null);
 
   const [snapshotHolds, setSnapshotHolds] = useState<WallHold[]>([]);
@@ -45,9 +48,9 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
 
   const [newGradeLabel, setNewGradeLabel] = useState('');
   const [newGradeColor, setNewGradeColor] = useState('#a855f7');
-  const [newGradeRank, setNewGradeRank] = useState(6);
+  const [newGradeRank, setNewGradeRank] = useState('6');
 
-  const [editingGrade, setEditingGrade] = useState<Grade | null>(null);
+  const [editingGrade, setEditingGrade] = useState<EditingGradeDraft | null>(null);
   const [adminTab, setAdminTab] = useState<'holds' | 'wall' | 'grades' | 'qr'>('holds');
   const [qrSvg, setQrSvg] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -168,6 +171,11 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     if (!selectedFile) return;
     setErrorMsg(null);
     setStatusMsg(null);
+    const parsedOrder = Number.parseInt(panelOrder.trim(), 10);
+    if (!Number.isInteger(parsedOrder) || parsedOrder < 1 || parsedOrder > 99) {
+      setErrorMsg('Urutan papan harus angka 1–99.');
+      return;
+    }
     setUploading(true);
     try {
       const res = await api.uploadSnapshot(
@@ -175,7 +183,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
         selectedFile,
         note,
         panelLabel,
-        Number(panelOrder) || 1
+        parsedOrder
       );
       setNote('');
       setSelectedFile(null);
@@ -200,10 +208,15 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     if (!editingSnap) return;
     setErrorMsg(null);
     setStatusMsg(null);
+    const parsedOrder = Number.parseInt(editingSnap.panel_order.trim(), 10);
+    if (!Number.isInteger(parsedOrder) || parsedOrder < 1 || parsedOrder > 99) {
+      setErrorMsg('Urutan papan harus angka 1–99.');
+      return;
+    }
     try {
       await api.patchSnapshot(editingSnap.id, {
         panel_label: editingSnap.panel_label,
-        panel_order: Number(editingSnap.panel_order) || 1,
+        panel_order: parsedOrder,
         note: editingSnap.note,
       });
       setEditingSnap(null);
@@ -427,11 +440,16 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
   async function handleCreateGrade(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
+    const parsedRank = Number.parseInt(newGradeRank.trim(), 10);
+    if (!Number.isInteger(parsedRank) || parsedRank < 0 || parsedRank > 1000) {
+      setErrorMsg('Urutan grade harus angka 0–1000.');
+      return;
+    }
     try {
       await api.createGrade('xwasi', {
         label: newGradeLabel,
         color: newGradeColor,
-        rank_order: Number(newGradeRank),
+        rank_order: parsedRank,
       });
       setNewGradeLabel('');
       await onWallUpdated();
@@ -445,11 +463,16 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
     e.preventDefault();
     if (!editingGrade) return;
     setErrorMsg(null);
+    const parsedRank = Number.parseInt(editingGrade.rank_order.trim(), 10);
+    if (!Number.isInteger(parsedRank) || parsedRank < 0 || parsedRank > 1000) {
+      setErrorMsg('Urutan grade harus angka 0–1000.');
+      return;
+    }
     try {
       await api.patchGrade(editingGrade.id, {
         label: editingGrade.label,
         color: editingGrade.color,
-        rank_order: editingGrade.rank_order,
+        rank_order: parsedRank,
       });
       setEditingGrade(null);
       await onWallUpdated();
@@ -566,7 +589,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                   className={`chip ${panelLabel === preset.label ? 'active' : ''}`}
                   onClick={() => {
                     setPanelLabel(preset.label);
-                    setPanelOrder(preset.order);
+                    setPanelOrder(String(preset.order));
                   }}
                 >
                   {preset.label}
@@ -585,13 +608,16 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
               />
               <input
                 type="number"
+                inputMode="numeric"
                 className="input"
                 style={{ width: 88 }}
                 min={1}
                 max={99}
+                placeholder="1"
                 value={panelOrder}
-                onChange={(e) => setPanelOrder(Number(e.target.value))}
+                onChange={(e) => setPanelOrder(e.target.value)}
                 title="Urutan tab papan"
+                required
               />
             </div>
             <input
@@ -660,7 +686,9 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                       <button
                         type="button"
                         className="btn btn-sm"
-                        onClick={() => setEditingSnap({ ...snap })}
+                        onClick={() =>
+                          setEditingSnap({ ...snap, panel_order: String(snap.panel_order ?? 1) })
+                        }
                       >
                         Edit Label
                       </button>
@@ -697,14 +725,17 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                   />
                   <input
                     type="number"
+                    inputMode="numeric"
                     className="input"
                     style={{ width: 88 }}
                     min={1}
                     max={99}
+                    placeholder="1"
                     value={editingSnap.panel_order}
                     onChange={(e) =>
-                      setEditingSnap({ ...editingSnap, panel_order: Number(e.target.value) })
+                      setEditingSnap({ ...editingSnap, panel_order: e.target.value })
                     }
+                    required
                   />
                 </div>
                 <input
@@ -1151,7 +1182,7 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => setEditingGrade({ ...g })}
+                      onClick={() => setEditingGrade({ ...g, rank_order: String(g.rank_order) })}
                     >
                       Edit
                     </button>
@@ -1190,11 +1221,15 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                   />
                   <input
                     type="number"
+                    inputMode="numeric"
                     className="input"
+                    min={0}
+                    max={1000}
                     value={editingGrade.rank_order}
                     onChange={(e) =>
-                      setEditingGrade({ ...editingGrade, rank_order: Number(e.target.value) })
+                      setEditingGrade({ ...editingGrade, rank_order: e.target.value })
                     }
+                    required
                   />
                 </div>
                 <div className="row">
@@ -1231,11 +1266,14 @@ export function AdminPage({ user, wallData, onWallUpdated, onOpenAuth }: AdminPa
                 />
                 <input
                   type="number"
+                  inputMode="numeric"
                   className="input"
                   style={{ width: 80 }}
                   value={newGradeRank}
-                  onChange={(e) => setNewGradeRank(Number(e.target.value))}
+                  onChange={(e) => setNewGradeRank(e.target.value)}
                   min={0}
+                  max={1000}
+                  required
                 />
               </div>
               <button type="submit" className="btn btn-primary">

@@ -164,7 +164,7 @@ function AppShell() {
                 <rect x="10.5" y="6" width="3" height="11" rx="1" />
                 <rect x="15" y="13" width="3" height="4" rx="1" />
               </svg>
-              <span>Papan</span>
+              <span>Leaderboard</span>
             </NavLink>
             {user?.role === 'admin' && (
               <NavLink
@@ -346,7 +346,7 @@ function AppShell() {
               <rect x="10.5" y="6" width="3" height="11" rx="1" />
               <rect x="15" y="13" width="3" height="4" rx="1" />
             </svg>
-            <span>Papan</span>
+            <span>Leaderboard</span>
           </NavLink>
           {user?.role === 'admin' && (
             <NavLink
