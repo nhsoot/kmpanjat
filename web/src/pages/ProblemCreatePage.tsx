@@ -4,6 +4,13 @@ import { api, ApiError } from '../api.ts';
 import { PanelSwitcher } from '../components/PanelSwitcher.tsx';
 import { WallCanvas, type CanvasHoldSelection } from '../components/WallCanvas.tsx';
 import { HOLD_ROLE_LABELS } from '../lib/holdRoles.ts';
+import {
+  applyDraftHoldTap,
+  buildDraftFromProblemHolds,
+  switchDraftMode,
+  type DraftBrushRole,
+  type DraftHold,
+} from '../lib/problemDraft.ts';
 import type { AuthUser, HoldRole, ProblemMode, WallDetailResponse } from '../types.ts';
 
 interface ProblemCreatePageProps {
@@ -11,12 +18,6 @@ interface ProblemCreatePageProps {
   wallData: WallDetailResponse | null;
   defaultMode?: ProblemMode;
   onOpenAuth: () => void;
-}
-
-interface DraftHold {
-  hold_id: number;
-  role: HoldRole;
-  step_order: number | null;
 }
 
 const ROLE_OPTIONS: Array<{ role: HoldRole; label: string; color: string }> = [
@@ -43,7 +44,7 @@ export function ProblemCreatePage({
   const [parentProblemId, setParentProblemId] = useState<number | null>(null);
   const [remixSourceName, setRemixSourceName] = useState<string | null>(null);
 
-  const [brushRole, setBrushRole] = useState<HoldRole | 'erase'>('start');
+  const [brushRole, setBrushRole] = useState<DraftBrushRole>('start');
   const [draftHolds, setDraftHolds] = useState<DraftHold[]>([]);
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<number | null>(null);
 
@@ -97,13 +98,11 @@ export function ProblemCreatePage({
         setParentProblemId(orig.id);
         setRemixSourceName(orig.name);
 
-        const copied = orig.holds
-          .filter((h) => h.status === 'active' && activeIds.has(h.hold_id))
-          .map((h, idx) => ({
-            hold_id: h.hold_id,
-            role: h.role,
-            step_order: orig.mode === 'addon' ? (h.step_order ?? idx + 1) : null,
-          }));
+        const { draftHolds: copied } = buildDraftFromProblemHolds(
+          orig.holds,
+          orig.mode,
+          activeIds
+        );
         setDraftHolds(copied);
       })
       .catch((err) => {
@@ -122,47 +121,13 @@ export function ProblemCreatePage({
 
   function handleModeSwitch(nextMode: ProblemMode) {
     setMode(nextMode);
-    if (nextMode === 'addon') {
-      setDraftHolds((prev) =>
-        prev.map((h, idx) => ({ ...h, step_order: h.step_order ?? idx + 1 }))
-      );
-      if (brushRole === 'erase') setBrushRole('hand');
-    } else {
-      setDraftHolds((prev) => prev.map((h) => ({ ...h, step_order: null })));
-    }
+    setDraftHolds((prev) => switchDraftMode(prev, nextMode));
+    if (nextMode === 'addon' && brushRole === 'erase') setBrushRole('hand');
   }
 
   function handleHoldTap(holdId: number) {
     setError(null);
-    setDraftHolds((prev) => {
-      const existingIdx = prev.findIndex((h) => h.hold_id === holdId);
-
-      if (mode === 'addon') {
-        if (existingIdx >= 0) {
-          const filtered = prev.filter((h) => h.hold_id !== holdId);
-          return filtered.map((h, idx) => ({ ...h, step_order: idx + 1 }));
-        }
-        const effectiveRole: HoldRole =
-          brushRole === 'erase' ? (prev.length === 0 ? 'start' : 'hand') : brushRole;
-        return [
-          ...prev,
-          { hold_id: holdId, role: effectiveRole, step_order: prev.length + 1 },
-        ];
-      }
-
-      if (brushRole === 'erase') {
-        return prev.filter((h) => h.hold_id !== holdId);
-      }
-
-      if (existingIdx >= 0) {
-        if (prev[existingIdx]!.role === brushRole) {
-          return prev.filter((h) => h.hold_id !== holdId);
-        }
-        return prev.map((h) => (h.hold_id === holdId ? { ...h, role: brushRole } : h));
-      }
-
-      return [...prev, { hold_id: holdId, role: brushRole, step_order: null }];
-    });
+    setDraftHolds((prev) => applyDraftHoldTap(prev, holdId, mode, brushRole));
   }
 
   function handleUndo() {
