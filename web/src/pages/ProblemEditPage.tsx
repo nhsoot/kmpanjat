@@ -68,6 +68,11 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
+    setSelectedSnapshotId(null);
+    setDraftHolds([]);
+    setDroppedHoldCount(0);
+    setBrushRole('start');
+    setHoldsDirty(false);
     api
       .getProblem(problemId)
       .then((res) => {
