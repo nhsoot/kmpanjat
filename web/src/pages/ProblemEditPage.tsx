@@ -61,13 +61,16 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
 
   useEffect(() => {
     if (!Number.isInteger(problemId) || problemId <= 0) {
+      setProblem(null);
       setLoadError('ID jalur tidak valid');
       setLoading(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
+    setProblem(null);
     setLoadError(null);
+    setError(null);
     setSelectedSnapshotId(null);
     setDraftHolds([]);
     setDroppedHoldCount(0);
