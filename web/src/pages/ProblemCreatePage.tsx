@@ -151,7 +151,7 @@ export function ProblemCreatePage({
         mode,
         holds: draftHolds,
       });
-      navigate(`/w/xwasi/p/${res.problem.id}`);
+      navigate(`/w/xwasi/p/${res.problem.id}`, { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal menyimpan jalur');
     } finally {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api.ts';
 import { PanelSwitcher } from '../components/PanelSwitcher.tsx';
 import { WallCanvas, type CanvasHoldItem, type CanvasHoldSelection } from '../components/WallCanvas.tsx';
@@ -30,6 +30,21 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
   const { id } = useParams();
   const problemId = Number(id);
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromProblem = Boolean(
+    location.state &&
+      typeof location.state === 'object' &&
+      (location.state as { fromProblem?: unknown }).fromProblem === true
+  );
+
+  function goBackToProblem() {
+    const histIdx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (fromProblem && histIdx > 0) {
+      navigate(-1);
+    } else {
+      navigate(`/w/xwasi/p/${problemId}`, { replace: true });
+    }
+  }
 
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -210,7 +225,7 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
         payload.holds = draftHolds;
       }
       await api.patchProblem(problem.id, payload);
-      navigate(`/w/xwasi/p/${problem.id}`);
+      goBackToProblem();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal menyimpan perubahan');
     } finally {
@@ -244,9 +259,9 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
           <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
             Masuk
           </button>
-          <Link to={`/w/xwasi/p/${problem.id}`} className="btn btn-sm">
+          <button type="button" className="btn btn-sm" onClick={goBackToProblem}>
             ← Kembali ke Jalur
-          </Link>
+          </button>
         </div>
       </div>
     );
@@ -260,10 +275,10 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
           Hanya pembuat jalur ({problem.setter.nickname}) atau admin yang bisa mengedit jalur ini.
         </div>
         <div className="row-wrap">
-          <Link to={`/w/xwasi/p/${problem.id}`} className="btn btn-sm">
+          <button type="button" className="btn btn-sm" onClick={goBackToProblem}>
             ← Kembali ke Jalur
-          </Link>
-          <Link to={`/w/xwasi/create?remix=${problem.id}`} className="btn btn-primary btn-sm">
+          </button>
+          <Link to={`/w/xwasi/create?remix=${problem.id}`} replace className="btn btn-primary btn-sm">
             Remix Jalur Ini
           </Link>
         </div>
@@ -305,9 +320,9 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
   return (
     <form onSubmit={handleSubmit} className="stack">
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <Link to={`/w/xwasi/p/${problem.id}`} className="btn btn-sm">
+        <button type="button" className="btn btn-sm" onClick={goBackToProblem}>
           ← Kembali ke Jalur
-        </Link>
+        </button>
         <span className="muted" style={{ fontSize: '0.82rem' }}>
           Edit Jalur #{problem.id}
         </span>
@@ -321,7 +336,7 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
             mengubah susunan hold tanpa merusak rekor lama, gunakan <strong>Remix</strong>.
           </span>
           <div>
-            <Link to={`/w/xwasi/create?remix=${problem.id}`} className="btn btn-primary btn-sm">
+            <Link to={`/w/xwasi/create?remix=${problem.id}`} replace className="btn btn-primary btn-sm">
               Remix Jalur Ini
             </Link>
           </div>
@@ -544,9 +559,9 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
             >
               {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
             </button>
-            <Link to={`/w/xwasi/p/${problem.id}`} className="btn">
+            <button type="button" className="btn" onClick={goBackToProblem}>
               Batal
-            </Link>
+            </button>
           </div>
         </div>
       </div>

@@ -426,6 +426,7 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
               <ProblemThumbnail preview={p.preview} variant="card" hidePanelBadge />
               <Link
                 to={`/w/xwasi/p/${p.id}`}
+                state={{ fromBrowse: true }}
                 className="route-visual-overlay-link"
                 aria-label={p.name}
               />
@@ -487,6 +488,7 @@ export function WallBrowsePage({ user, wallData, onOpenAuth }: WallBrowsePagePro
                   <div className="route-card-head" style={{ flexWrap: 'wrap' }}>
                     <Link
                       to={`/w/xwasi/p/${p.id}`}
+                      state={{ fromBrowse: true }}
                       className="route-card-title route-stretched-link"
                       title={p.name}
                     >

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api.ts';
 import { PanelSwitcher } from '../components/PanelSwitcher.tsx';
 import {
@@ -20,7 +20,13 @@ const numFmt = new Intl.NumberFormat('id-ID');
 export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const problemId = Number(id);
+  const fromBrowse = Boolean(
+    location.state &&
+      typeof location.state === 'object' &&
+      (location.state as { fromBrowse?: unknown }).fromBrowse === true
+  );
 
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<number | null>(null);
@@ -263,7 +269,7 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
           className="btn btn-sm"
           onClick={() => {
             const histIdx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
-            if (histIdx > 0) navigate(-1);
+            if (fromBrowse && histIdx > 0) navigate(-1);
             else navigate('/w/xwasi');
           }}
         >
@@ -552,7 +558,12 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
           </div>
         ) : (
           <div className="row-wrap">
-            <Link to={`/w/xwasi/p/${problem.id}/edit`} className="btn" style={{ flex: 1 }}>
+            <Link
+              to={`/w/xwasi/p/${problem.id}/edit`}
+              state={{ fromProblem: true }}
+              className="btn"
+              style={{ flex: 1 }}
+            >
               Edit Jalur
             </Link>
             <button
