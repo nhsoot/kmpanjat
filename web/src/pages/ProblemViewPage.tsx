@@ -527,15 +527,10 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
         >
           {problem.in_watchlist ? '★ Tersimpan' : '☆ Watchlist'}
         </button>
-        {canManage && problem.status === 'archived' && (
-          <button type="button" className="btn btn-danger" onClick={() => void toggleArchive()}>
-            Aktifkan Lagi
-          </button>
-        )}
       </div>
 
-      {canManage && problem.status === 'active' && (
-        confirmArchive ? (
+      {canManage &&
+        (confirmArchive && problem.status === 'active' ? (
           <div className="warn-box stack">
             <span>Arsipkan jalur ini? Jalur tidak akan tampil di daftar aktif.</span>
             <div className="row" style={{ gap: 8 }}>
@@ -559,16 +554,21 @@ export function ProblemViewPage({ user, onOpenAuth }: ProblemViewPageProps) {
           </div>
         ) : (
           <div className="row-wrap">
+            <Link to={`/w/xwasi/p/${problem.id}/edit`} className="btn" style={{ flex: 1 }}>
+              Edit Jalur
+            </Link>
             <button
               type="button"
               className="btn btn-danger"
-              onClick={() => setConfirmArchive(true)}
+              disabled={archiving}
+              onClick={() =>
+                problem.status === 'active' ? setConfirmArchive(true) : void toggleArchive()
+              }
             >
-              Arsipkan
+              {problem.status === 'active' ? 'Arsipkan' : 'Aktifkan Lagi'}
             </button>
           </div>
-        )
-      )}
+        ))}
 
       {problem.remixes.length > 0 && (
         <div className="card stack">

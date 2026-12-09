@@ -15,6 +15,7 @@ import { AuthModal } from './components/AuthModal.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { WallBrowsePage } from './pages/WallBrowsePage.tsx';
 import { ProblemCreatePage } from './pages/ProblemCreatePage.tsx';
+import { ProblemEditPage } from './pages/ProblemEditPage.tsx';
 import { ProblemViewPage } from './pages/ProblemViewPage.tsx';
 import { LeaderboardPage } from './pages/LeaderboardPage.tsx';
 
@@ -268,6 +269,10 @@ function AppShell() {
               path="/w/:slug/p/:id"
               element={<ProblemViewPage user={user} onOpenAuth={openAuth} />}
             />
+            <Route
+              path="/w/:slug/p/:id/edit"
+              element={<ProblemEditPage user={user} wallData={wallData} onOpenAuth={openAuth} />}
+            />
             <Route path="/w/:slug/leaderboard" element={<LeaderboardPage />} />
             <Route
               path="/w/:slug/admin"
@@ -295,6 +300,10 @@ function AppShell() {
             <Route
               path="/problems/:id"
               element={<ProblemViewPage user={user} onOpenAuth={openAuth} />}
+            />
+            <Route
+              path="/problems/:id/edit"
+              element={<ProblemEditPage user={user} wallData={wallData} onOpenAuth={openAuth} />}
             />
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route
