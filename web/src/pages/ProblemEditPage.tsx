@@ -494,8 +494,11 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
             <select
               className="select"
               value={gradeId}
-              onChange={(e) => setGradeId(Number(e.target.value))}
+              onChange={(e) => setGradeId(e.target.value === '' ? '' : Number(e.target.value))}
             >
+              {!grades.some((g) => g.id === problem.grade.id) && (
+                <option value={problem.grade.id}>{problem.grade.label}</option>
+              )}
               {grades.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.label}
