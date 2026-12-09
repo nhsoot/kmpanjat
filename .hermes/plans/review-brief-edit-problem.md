@@ -42,7 +42,7 @@ Status: **verified per-task, not reviewed**. Semua item acceptance di bawah dive
 
 ## Belum diuji / batasan
 
-- **Backend live `:3456` belum di-restart.** `npm run build` memperbarui `dist/` dan `public/`; server live masih proses lama, jadi `PATCH` dengan `holds`/`mode` **belum aktif di produksi** sampai restart. Frontend live sudah menyajikan bundle baru (`assets/index-HEWrJSn2.js` dari `:3456`) → kondisi *mixed state*: UI edit sudah ada, tapi backend lama akan mengabaikan `mode`/`holds` (dan bisa membuang `step_order` diam-diam). **Restart diperlukan sebelum dipakai user.**
+- **Backend live `:3456` sudah di-restart** (2026-12-09 07:27 UTC, `sudo hermes-vps-ctl restart-kmpanjat`, PID baru). Pasca-restart: `GET /api/problems/1` mengembalikan `holds_locked: true`, `PATCH /api/problems/1` tanpa auth → `401`, bundle live `assets/index-HEWrJSn2.js`. Frontend + backend live sekarang sinkron.
 - Tidak diuji di browser: alur admin (bukan setter), tampilan 403 untuk non-setter, edit pada jalur `archived`, pindah Start antar panel lewat UI (hanya lewat integration test), dan gesture swipe panel di device fisik.
 - Uji browser memakai 1 snapshot panel efisien (snapshot 4); `PanelSwitcher` locked dengan >1 snapshot belum dieksekusi runtime.
 - Klaim visual: hanya cek struktur DOM + overflow horizontal; tidak ada penilaian estetika.
