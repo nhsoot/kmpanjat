@@ -154,7 +154,7 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
   );
 
   function handleModeSwitch(nextMode: ProblemMode) {
-    if (holdsLocked) return;
+    if (holdsLocked || nextMode === mode) return;
     setMode(nextMode);
     setDraftHolds((prev) => switchDraftMode(prev, nextMode));
     setHoldsDirty(true);
