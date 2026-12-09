@@ -851,4 +851,142 @@ describe('problems CRUD, mode addon, partial-reset, and remix', () => {
     expect(detail.problem.name).toBe('ConcurrentName');
     expect(detail.problem.description).toBe('ConcurrentDesc');
   });
+
+  it('rejects PATCH holds containing removed hold or hold from inactive snapshot (400)', async () => {
+    const createRes = await app.request('/api/walls/xwasi/problems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        name: 'Snapshot Guard',
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const probId = ((await createRes.json()) as { problem: { id: number } }).problem.id;
+
+    // 1. Mark holdIds[1] as removed, then attempt PATCH referencing it -> 400
+    const removeHoldRes = await app.request(`/api/holds/${holdIds[1]}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ status: 'removed' }),
+    });
+    expect(removeHoldRes.status).toBe(200);
+
+    const removedPatch = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[1], role: 'hand' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(removedPatch.status).toBe(400);
+
+    // 2. Upload v2 snapshot on Papan 1 so snapshot1Id becomes inactive, add holds to v2
+    const png = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 60, g: 70, b: 80 } },
+    })
+      .png()
+      .toBuffer();
+    const form = new FormData();
+    form.append('image', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'papan1-v2.png');
+    form.append('panel_label', 'Papan 1');
+    const v2Res = await app.request('/api/walls/xwasi/snapshots', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: form,
+    });
+    expect(v2Res.status).toBe(201);
+    const snap2Id = ((await v2Res.json()) as { snapshot: { id: number } }).snapshot.id;
+
+    const v2HoldsRes = await app.request(`/api/snapshots/${snap2Id}/holds`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        holds: [
+          { x: 0.2, y: 0.8, radius: 0.03 },
+          { x: 0.8, y: 0.2, radius: 0.03 },
+        ],
+      }),
+    });
+    expect(v2HoldsRes.status).toBe(201);
+    const v2HoldIds = ((await v2HoldsRes.json()) as { holds: Array<{ id: number }> }).holds.map((h) => h.id);
+    expect(v2HoldIds).toHaveLength(2);
+
+    // PATCH using holds from inactive snapshot1Id -> 400
+    const inactivePatch = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(inactivePatch.status).toBe(400);
+  });
+
+  it('clears step_order when switching addon to normal without holds and locks on send (including setter send)', async () => {
+    const createRes = await app.request('/api/walls/xwasi/problems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        name: 'Addon to Normal',
+        mode: 'addon',
+        holds: [
+          { hold_id: holdIds[0], role: 'start', step_order: 1 },
+          { hold_id: holdIds[3], role: 'top', step_order: 2 },
+        ],
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const probId = ((await createRes.json()) as { problem: { id: number } }).problem.id;
+
+    const toNormal = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({ mode: 'normal' }),
+    });
+    expect(toNormal.status).toBe(200);
+    const normalBody = (await toNormal.json()) as {
+      problem: {
+        mode: string;
+        holds: Array<{ hold_id: number; step_order: number | null }>;
+      };
+    };
+    expect(normalBody.problem.mode).toBe('normal');
+    expect(normalBody.problem.holds.map((h) => h.step_order)).toEqual([null, null]);
+
+    // Setter logs a send -> must still lock holds_locked = true
+    const sendRes = await app.request(`/api/problems/${probId}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({ outcome: 'send' }),
+    });
+    expect(sendRes.status).toBe(201);
+
+    const detailRes = await app.request(`/api/problems/${probId}`);
+    expect(detailRes.status).toBe(200);
+    expect(((await detailRes.json()) as { problem: { holds_locked: boolean } }).problem.holds_locked).toBe(true);
+
+    const lockedPatch = await app.request(`/api/problems/${probId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${climberAToken}` },
+      body: JSON.stringify({
+        holds: [
+          { hold_id: holdIds[0], role: 'start' },
+          { hold_id: holdIds[1], role: 'hand' },
+          { hold_id: holdIds[3], role: 'top' },
+        ],
+      }),
+    });
+    expect(lockedPatch.status).toBe(409);
+  });
 });
