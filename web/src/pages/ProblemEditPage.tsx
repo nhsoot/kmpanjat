@@ -56,8 +56,8 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
           : [],
     [wallData]
   );
-  const wallHolds = wallData?.holds ?? [];
-  const grades = wallData?.grades ?? [];
+  const wallHolds = useMemo(() => wallData?.holds ?? [], [wallData]);
+  const grades = useMemo(() => wallData?.grades ?? [], [wallData]);
 
   useEffect(() => {
     if (!Number.isInteger(problemId) || problemId <= 0) {
@@ -97,7 +97,7 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
 
   // Hydrate editable draft holds once both problem and active wall holds are loaded
   useEffect(() => {
-    if (!problem || holdsLocked || holdsDirty) return;
+    if (!problem || !wallData || holdsLocked || holdsDirty) return;
     const activeIds = new Set(wallHolds.map((h) => h.id));
     const { draftHolds: copied, droppedCount } = buildDraftFromProblemHolds(
       problem.holds,
@@ -110,7 +110,7 @@ export function ProblemEditPage({ user, wallData, onOpenAuth }: ProblemEditPageP
       const hasPrimary = activeSnapshots.some((s) => s.id === problem.snapshot_id);
       setSelectedSnapshotId(hasPrimary ? problem.snapshot_id : (activeSnapshots[0]?.id ?? null));
     }
-  }, [problem, holdsLocked, holdsDirty, wallHolds, activeSnapshots, selectedSnapshotId]);
+  }, [problem, wallData, holdsLocked, holdsDirty, wallHolds, activeSnapshots, selectedSnapshotId]);
 
   // Default panel when locked (uses problem's own snapshots)
   const lockedSnapshots = useMemo(() => {
