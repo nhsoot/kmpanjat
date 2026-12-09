@@ -241,7 +241,14 @@ export const api = {
 
   patchProblem(
     id: number,
-    payload: { name?: string; description?: string; grade_id?: number; status?: 'active' | 'archived' }
+    payload: {
+      name?: string;
+      description?: string;
+      grade_id?: number;
+      status?: 'active' | 'archived';
+      mode?: ProblemMode;
+      holds?: Array<{ hold_id: number; role: HoldRole; step_order?: number | null }>;
+    }
   ): Promise<{ problem: ProblemDetail }> {
     return requestJson(`/api/problems/${id}`, {
       method: 'PATCH',

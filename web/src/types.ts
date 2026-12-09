@@ -124,6 +124,7 @@ export interface ProblemDetail extends ProblemSummary {
   parent_problem: { id: number; name: string } | null;
   remixes: Array<{ id: number; name: string }>;
   holds: ProblemHold[];
+  holds_locked?: boolean;
   my_attempts: {
     count: number;
     has_sent: boolean;
