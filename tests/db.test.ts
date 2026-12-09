@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { openDatabase } from '../src/db/connection.js';
 import { seedDefaults } from '../src/db/seed.js';
@@ -78,5 +81,18 @@ describe('database schema and seed', () => {
     expect(gradeCount).toBe(6);
     expect(adminCount).toBe(1);
     db.close();
+  });
+
+  it('sets PRAGMA busy_timeout = 5000 on file-backed databases', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kmp-db-test-'));
+    const tmpDbPath = path.join(tmpDir, 'test.db');
+    const db = openDatabase(tmpDbPath);
+    try {
+      const row = db.prepare('PRAGMA busy_timeout').get() as { timeout: number };
+      expect(row.timeout).toBe(5000);
+    } finally {
+      db.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
